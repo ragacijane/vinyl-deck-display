@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Generise LVGL C fontove iz TTF fajlova u tools/fonts_src.
+# Potrebno samo ako menjas fontove: npm i -g lv_font_conv
+# Fontovi: Inter i Playfair Display (SIL Open Font License 1.1).
+set -euo pipefail
+cd "$(dirname "$0")"
+OUT=../assets/fonts
+SRC=fonts_src
+# ASCII + Latin-1 + Latin Extended-A (č ć š ž đ) + tipografski znaci
+TXT="0x20-0x7E,0xA0-0xFF,0x100-0x17F,0x2013-0x2014,0x2018-0x201E,0x2022,0x2026,0x2153,0x2212"
+gen() { # ime font velicina opseg
+  lv_font_conv --no-compress --no-prefilter --bpp 4 --format lvgl --lv-include lvgl.h \
+    --font "$SRC/$2" -r "$4" --size "$3" -o "$OUT/$1.c" --lv-font-name "$1"
+  echo "  $1"
+}
+gen ui_font_inter_13       Inter-Medium.ttf     13 "$TXT"
+gen ui_font_inter_16       Inter-Regular.ttf    16 "$TXT"
+gen ui_font_inter_18_med   Inter-Medium.ttf     18 "$TXT"
+gen ui_font_inter_22       Inter-Regular.ttf    22 "$TXT"
+gen ui_font_inter_32_light Inter-Light.ttf      32 "$TXT"
+gen ui_font_inter_64_light Inter-Light.ttf      64 "0x20,0x30-0x39,0x2D,0x2B,0x2212"
+gen ui_font_playfair_26    Playfair-Regular.ttf 26 "$TXT"
+gen ui_font_playfair_40    Playfair-Medium.ttf  40 "$TXT"
+gen ui_font_playfair_it_22 Playfair-Italic.ttf  22 "$TXT"
