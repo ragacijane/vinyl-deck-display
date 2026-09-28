@@ -32,6 +32,18 @@ cmake --build build -j
 
 Program ne koristi internet i ne učitava fajlove u radu: fontovi i slike su ugrađeni u program.
 
+### Visual Studio Code
+
+1. Instaliraj [VS Code](https://code.visualstudio.com) i alate iz koraka iznad (`xcode-select --install`, `brew install cmake sdl2`).
+2. U VS Code-u: **File → Open Folder…** i izaberi folder projekta. Kada se pojavi ponuda
+   „Install recommended extensions”, prihvati je. Instaliraće C/C++, CMake Tools i CodeLLDB.
+3. **⌘⇧B** (Terminal → Run Build Task) builda projekat u `build/` (Debug).
+4. **F5** builda i pokreće simulator u debageru (breakpoint-i rade u `src/`).
+   Bez debagera: **⌘⇧P → Tasks: Run Task → Run simulator**.
+5. Ako CMake Tools pita za „kit”, izaberi **Clang** (Apple clang iz Xcode alata).
+
+Konfiguracija je u `.vscode/` (tasks, launch, preporučene ekstenzije).
+
 ### Kontrole u simulatoru
 
 | Radnja | Miš / dodir | Tastatura / točkić (glumi fizičko dugme uređaja) |
