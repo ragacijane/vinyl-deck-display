@@ -17,7 +17,9 @@ bool scanout_alloc(int width, int height);      /* dve slike; pre pokretanja ekr
 bool scanout_running(void);                     /* da li su baferi poznati */
 uint16_t * scanout_image(int i);                /* 0 = prva prikazana, 1 = skrivena */
 void scanout_show(uint16_t * image);            /* od sledeceg kadra */
-void scanout_wait(void);                        /* dok ekran ne predje na nju */
+bool scanout_shown(void);                       /* da li je ekran presao na nju */
+void scanout_wait(void);                        /* dok ne predje */
 uint32_t scanout_corrections(void);             /* koliko puta je drajver ponudio pogresan bafer */
 uint32_t scanout_skipped(void);                 /* punjenja preskocena zbog upisa u flash */
 float scanout_load(void);                       /* % jezgra na punjenje, od proslog poziva */
+uint32_t scanout_worst_us(void);                /* najduze punjenje od proslog poziva */

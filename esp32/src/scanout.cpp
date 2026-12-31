@@ -20,6 +20,7 @@ static uint16_t * volatile s_reading;           /* slika koju ekran cita */
 static volatile uint32_t s_corrections;
 static volatile uint32_t s_skipped;
 static volatile uint32_t s_busy;                /* taktovi provedeni u punjenju */
+static volatile uint32_t s_worst;               /* najduze pojedinacno punjenje, u taktovima */
 static TaskHandle_t volatile s_waiter;
 
 IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int len, void *)
@@ -35,7 +36,7 @@ IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int 
 
     /* Upis u flash (npr. WiFi) na tren gasi kes, a slika je iza njega: citanje
      * bi srusilo program. Ekran tada zadrzi zatecene redove. Vazi samo za upise
-     * pokrenute sa jezgra 0 (vidi pravilo u main.cpp). */
+     * pokrenute sa jezgra 1 (vidi pravilo u main.cpp). */
     if(!spi_flash_cache_enabled()) {
         s_skipped = s_skipped + 1;
         return false;
@@ -50,7 +51,9 @@ IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int 
     int next = pos + px;
     if(next >= s_pixels) next = 0;
     Cache_Start_DCache_Preload((uint32_t)((next ? s_reading : s_next) + next), len, 0);
-    s_busy = s_busy + (esp_cpu_get_cycle_count() - t0);
+    const uint32_t spent = esp_cpu_get_cycle_count() - t0;
+    s_busy = s_busy + spent;
+    if(spent > s_worst) s_worst = spent;
     return yield == pdTRUE;
 }
 
@@ -87,6 +90,15 @@ void scanout_show(uint16_t * image)
 {
     s_waiter = xTaskGetCurrentTaskHandle();
     s_next = image;
+}
+
+bool scanout_shown(void)            { return s_reading == s_next; }
+
+uint32_t scanout_worst_us(void)
+{
+    const uint32_t us = s_worst / esp_rom_get_cpu_ticks_per_us();
+    s_worst = 0;
+    return us;
 }
 
 void scanout_wait(void)

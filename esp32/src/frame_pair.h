@@ -18,7 +18,7 @@ public:
         _w = width;
     }
 
-    /* pre prvog upisa u novi kadar, kad ekran vise ne cita staru sliku */
+    /* izmedju dva kadra, kad ekran vise ne cita staru sliku */
     void sync(void)
     {
         for(int i = 0; i < _count; i++) {
@@ -28,6 +28,8 @@ public:
         }
         _count = 0;
     }
+
+    bool stale(void) const { return _count > 0; }
 
     void write(int x1, int y1, int x2, int y2, const uint16_t * src)
     {

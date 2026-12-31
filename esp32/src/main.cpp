@@ -28,6 +28,7 @@ using namespace esp_panel::board;
 using namespace esp_panel::drivers;
 
 static constexpr int BOUNCE_LINES = 20;     /* 600 / 20 = 30 delova: mora biti paran broj */
+static constexpr int LINE_US = 65;           /* trajanje reda: 1368 taktova na 21 MHz */
 static constexpr int DRAW_LINES = 20;       /* 1024 x 20 x 2 = 40 KB; interni RAM treba i za WiFi */
 static constexpr uint32_t UI_TASK_STACK = 10 * 1024;
 
@@ -108,9 +109,9 @@ static void touch_cb(lv_indev_t * indev, lv_indev_data_t * data)
 
 /* ---------------------------------------------------------------- pamcenje teme
  * PRAVILO: dok ekran radi, u flash (NVS, OTA, fajlovi) pise samo zadatak
- * vezan za jezgro 0. Upis iskljuci kes iza kog je slika. Prekid ekrana je na
- * jezgru 0, pa upis pokrenut odatle ne moze da ga zatekne usred kopiranja; sa
- * jezgra 1 (loop, ui_task) moze, i to rusi program. Slika svejedno moze da trepne.
+ * vezan za jezgro 1. Upis iskljuci kes iza kog je slika. Prekid ekrana je na
+ * jezgru 1, pa upis pokrenut odatle ne moze da ga zatekne usred kopiranja; sa
+ * jezgra 0 (WiFi, Bluetooth) moze, i to rusi program. Slika svejedno moze da trepne.
  * Izbor teme to zaobilazi: ostavi se u RTC memoriji, ploca se restartuje, a upis
  * u NVS se uradi pre paljenja ekrana. Za WiFi: WiFi.persistent(false). */
 struct Carry {
@@ -167,13 +168,38 @@ static void change_theme(uint32_t theme)
 }
 
 /* Provera sa racunara, bez dodira (USB serijski port):
- *   0-1  izaberi temu       b  prodji jacinu 0-100-0 i izmeri brzinu crtanja */
+ *   0-1  izaberi temu       b  prodji jacinu 0-100-0 i izmeri brzinu crtanja
+ *   p    podesavanja: otvori, pomeri bas gore-dole, zatvori */
 static void serial_commands(void)
 {
     if(!Serial.available()) return;
     int c = Serial.read();
     if(c >= '0' && c < '0' + (int)ui_theme_count()) {
         ui_theme_set(c - '0');      /* restartuje plocu ako je tema druga */
+    }
+    else if(c == 'p') {
+        const int32_t bass = amp_hal_get_state()->bass_db;
+        scanout_worst_us();
+        uint32_t t = millis();
+        ui_show_settings();
+        lv_refr_now(nullptr);
+        const uint32_t open_ms = millis() - t;
+        t = millis();
+        for(int i = 0; i < 40; i++) {
+            amp_hal_set_bass(i < 20 ? i - 10 : 30 - i);
+            ui_refresh_all();
+            lv_refr_now(nullptr);
+            guard_feed();
+        }
+        const uint32_t move_ms = millis() - t;
+        amp_hal_set_bass(bass);
+        ui_refresh_all();
+        t = millis();
+        ui_show_main();
+        lv_refr_now(nullptr);
+        say("[TEST] otvaranje %lu ms, klizac %.1f kadrova/s, povratak %lu ms, najduze punjenje %lu us (granica %d)\n",
+            (unsigned long)open_ms, 40000.0f / move_ms, (unsigned long)(millis() - t),
+            (unsigned long)scanout_worst_us(), BOUNCE_LINES * LINE_US);
     }
     else if(c == 'b') {
         const int32_t before = amp_hal_get_state()->volume;
@@ -194,8 +220,10 @@ static void serial_commands(void)
     }
 }
 
-/* Na jezgru 0: prekidi ekrana ostaju na jezgru na kom su pokrenuti, pa ih
- * crtanje na jezgru 1 ne zadrzava. */
+/* Na jezgru 1, zajedno sa crtanjem. Prekidi ekrana ostaju na jezgru na kom su
+ * pokrenuti. Kad su na drugom jezgru, crtanje i slanje slike se otimaju za
+ * PSRAM, punjenje zakasni i slika zaigra. Ovako prekid zaustavi crtanje, pa
+ * uvek ima memoriju za sebe, a jezgro 0 ostaje slobodno za WiFi i Bluetooth. */
 static bool start_display(void)
 {
     auto * board = s_board = new Board();
@@ -253,8 +281,8 @@ static uint32_t health_check(void)
     say("[STAT] %lu kadrova za 5 s, najsporiji %lu ms, ispravljenih bafera %lu, radi %lu s\n",
         (unsigned long)s_frames, (unsigned long)s_slowest_ms,
         (unsigned long)scanout_corrections(), (unsigned long)(millis() / 1000));
-    say("[STAT] cip %.0f C, punjenje ekrana %.1f%% jezgra 0, preskoceno %lu, interni RAM %u (najmanje %u, u komadu %u), stek %u\n",
-        guard_temp(), scanout_load(), (unsigned long)scanout_skipped(),
+    say("[STAT] cip %.0f C, punjenje ekrana %.1f%% jezgra 1, najduze %lu us (granica %d), preskoceno %lu, interni RAM %u (najmanje %u, u komadu %u), stek %u\n",
+        guard_temp(), scanout_load(), (unsigned long)scanout_worst_us(), BOUNCE_LINES * LINE_US, (unsigned long)scanout_skipped(),
         (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
         (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
         (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
@@ -287,6 +315,9 @@ static void ui_task(void *)
         uint32_t idle = lv_timer_handler();
         s_slowest_ms = LV_MAX(s_slowest_ms, millis() - t0);
         serial_commands();
+        /* prepisi promene u skrivenu sliku odmah, dok se nista ne crta: posle
+         * promene celog ekrana to je 1,2 MB i inace bi kocilo prvi sledeci klik */
+        if(s_pair.stale() && scanout_shown()) s_pair.sync();
         vTaskDelay(pdMS_TO_TICKS(LV_MAX(min_pause, LV_MIN(idle, 20))));
         if(millis() - last >= 5000) {
             min_pause = health_check();
@@ -310,7 +341,7 @@ void setup()
     load_settings();
     say("Vinyl deck - simulirano pojacalo, tema %u, razlog starta %d, padova zaredom %lu, cip %.0f C\n",
         (unsigned)s_theme, (int)esp_reset_reason(), (unsigned long)guard_crashes(), guard_temp());
-    xTaskCreatePinnedToCore(boot_task, "boot", 8 * 1024, nullptr, 2, nullptr, 0);
+    xTaskCreatePinnedToCore(boot_task, "boot", 8 * 1024, nullptr, 2, nullptr, 1);
 }
 
 void loop() { vTaskDelay(portMAX_DELAY); }

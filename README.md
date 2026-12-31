@@ -83,7 +83,7 @@ pio run -t upload --upload-port COM9     # upis na ploču (menja postojeći prog
 pio device monitor                       # ispis
 ```
 
-Preko serijskog porta može i bez dodira: `0`-`1` bira temu, `b` meri brzinu crtanja.
+Preko serijskog porta može i bez dodira: `0`-`1` bira temu, `b` meri brzinu crtanja, `p` podešavanja.
 
 Zaštita (`esp32/src/guard.cpp`):
 
@@ -91,7 +91,7 @@ Zaštita (`esp32/src/guard.cpp`):
   spava 2 minuta. To je temperatura *unutar* čipa; modul N16R8 je predviđen za okolinu do 65 °C,
   pa u kućištu pojačala treba proveriti provetravanje.
 - **Watchdog:** ako se crtanje zaglavi, ploča se sama restartuje. Posle tri uzastopna pada čeka 30 s.
-- **Upis u flash** dok ekran radi bezbedan je samo iz zadatka na jezgru 0 (slika može da trepne).
+- **Upis u flash** dok ekran radi bezbedan je samo iz zadatka na jezgru 1 (slika može da trepne).
 - **Dva mesta za program** po 6 MB, za buduće ažuriranje preko WiFi-ja.
 
 `[STAT]` na serijskom portu ispisuje temperaturu, slobodnu memoriju i opterećenje ekrana.
