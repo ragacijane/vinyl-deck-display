@@ -26,6 +26,14 @@ static constexpr uint32_t UI_TASK_STACK = 16 * 1024;
 static TaskHandle_t s_ui_task;
 static uint32_t s_frames;
 
+/* Jedina izmena u odnosu na prvu verziju: ispis se odbacuje ako ga racunar ne cita.
+ * setTxTimeoutMs(0) je tada trajno zamrzavao program. */
+static void log_text(const char * t)
+{
+    size_t n = strlen(t);
+    if(Serial.availableForWrite() >= (int)n) Serial.write((const uint8_t *)t, n);
+}
+
 extern "C" void hal_log_printf(const char * fmt, ...)
 {
     char buf[128];
@@ -33,13 +41,13 @@ extern "C" void hal_log_printf(const char * fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    Serial.print(buf);
+    log_text(buf);
 }
 
 static void lvgl_log_cb(lv_log_level_t level, const char * text)
 {
     LV_UNUSED(level);
-    Serial.print(text);
+    log_text(text);
 }
 
 IRAM_ATTR static bool on_frame_done(void * user)
@@ -134,7 +142,7 @@ static void ui_task(void *)
         uint32_t idle = lv_timer_handler();
         vTaskDelay(pdMS_TO_TICKS(LV_CLAMP(2, idle, 20)));
         if(millis() - last >= 5000) {
-            Serial.printf("[STAT] %.1f kadrova/s, stek %u, radi %lu s\n", s_frames / 5.0f,
+            hal_log_printf("[STAT] %.1f kadrova/s, stek %u, radi %lu s\n", s_frames / 5.0f,
                           (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned long)(millis() / 1000));
             s_frames = 0;
             last = millis();
@@ -144,8 +152,8 @@ static void ui_task(void *)
 
 void setup()
 {
+    Serial.setTxBufferSize(2048);
     Serial.begin(115200);
-    Serial.setTxTimeoutMs(0);   /* bez racunara na USB-u ispis ne sme da koci UI */
     delay(300);
     Serial.println("Vinyl deck - simulirano pojacalo");
     xTaskCreatePinnedToCore(ui_task, "ui", UI_TASK_STACK, nullptr, 2, &s_ui_task, 1);
