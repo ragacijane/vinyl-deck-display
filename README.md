@@ -110,6 +110,8 @@ and record are kept.
 `0`-`5` pick a theme, `b` measures drawing speed, `p` exercises the settings screen.
 Every 5 s a `[STAT]` line shows temperature, free memory and display load.
 
+Problems we already solved, with causes and fixes: [docs/PROBLEMS.md](docs/PROBLEMS.md).
+
 ## Real and simulated
 
 | Feature | Today |
