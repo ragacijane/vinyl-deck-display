@@ -1,4 +1,4 @@
-/* Deljeno izmedju ui_*.c fajlova - nije deo javnog interfejsa. */
+/* Shared between the ui_*.c files, not part of the public interface. */
 #ifndef UI_INTERNAL_H
 #define UI_INTERNAL_H
 
@@ -30,8 +30,8 @@ void       ui_record_picker_open(lv_obj_t * scr);
 void       ui_source_picker_open(lv_obj_t * scr);
 void       ui_overlay_close_all(lv_obj_t * scr);
 
-/* ui.c - zajednicko */
-void       ui_notify(uint32_t what, bool animate);    /* osvezi sve ekrane */
+/* ui.c - shared */
+void       ui_notify(uint32_t what, bool animate);    /* refresh all screens */
 void       ui_fmt_signed(char * buf, size_t len, int32_t v, const char * unit);
 void       ui_fmt_balance(char * buf, size_t len, int32_t bal, bool short_form);
 

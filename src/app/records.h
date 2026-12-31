@@ -1,10 +1,10 @@
 /**
- * records.h - demonstracioni katalog ploca
+ * records.h - demo record catalog
  *
- * Obican gramofon ne salje nikakve podatke o albumu. Zato se ploca bira
- * RUCNO iz kataloga; ovde je katalog fiksan (4 demo ploce ugradjene u
- * firmware). Kasnije: katalog na SD kartici / flash-u, dodavanje ploca
- * preko telefona ili NFC nalepnice na omotu - odluka jos nije doneta.
+ * A plain turntable sends no album data, so the record is picked BY HAND
+ * from a catalog. Here the catalog is fixed (4 demo records built into the
+ * firmware). Later: a catalog on SD card / flash, adding records from a
+ * phone or an NFC sticker on the cover. Not decided yet.
  */
 #ifndef RECORDS_H
 #define RECORDS_H
@@ -14,10 +14,10 @@
 typedef struct {
     const char *            title;
     const char *            artist;
-    const char *            meta;        /* npr. "LP · 1959 · 33⅓ o/min" */
+    const char *            meta;        /* e.g. "LP · 1959 · 33⅓ o/min" */
     const lv_image_dsc_t *  cover;       /* 375x375 */
-    uint32_t                accent;      /* 0xRRGGBB - ambijentalni sjaj */
-    uint32_t                label;       /* 0xRRGGBB - etiketa na vinilu */
+    uint32_t                accent;      /* 0xRRGGBB, ambient glow */
+    uint32_t                label;       /* 0xRRGGBB, vinyl label */
 } record_t;
 
 uint32_t         records_count(void);

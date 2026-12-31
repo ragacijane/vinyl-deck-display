@@ -1,12 +1,12 @@
 /**
- * ui.c - inicijalizacija, navigacija izmedju ekrana i veza sa amp_hal
+ * ui.c - startup, navigation between screens and the link to amp_hal
  */
 #include "ui_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Klizanje celog ekrana je presporo za ESP32-S3 (crta oba ekrana u svakom kadru). */
+/* Sliding the whole screen is too slow for the ESP32-S3 (it draws both screens every frame). */
 #ifdef ARDUINO
 #define SCREEN_ANIM(a) false
 #else
@@ -16,7 +16,7 @@
 static lv_obj_t * s_main;
 static lv_obj_t * s_settings;
 
-/* Stanje se promenilo izvan UI-ja (npr. fizicko dugme / enkoder). */
+/* The state changed outside the UI (e.g. a physical button / encoder). */
 static void hal_listener(const amp_state_t * st, uint32_t changed, void * user)
 {
     LV_UNUSED(st);
@@ -37,7 +37,7 @@ void ui_init(void)
     amp_hal_set_listener(hal_listener, NULL);
     ui_refresh_all();
     lv_screen_load(s_main);
-    ui_main_refresh(UI_REFRESH_RECORD, true);   /* vinil izlazi iz omota */
+    ui_main_refresh(UI_REFRESH_RECORD, true);   /* the vinyl slides out of the cover */
 }
 
 void ui_notify(uint32_t what, bool animate)
@@ -66,14 +66,14 @@ void ui_show_settings(bool animate)
     else lv_screen_load(s_settings);
 }
 
-/* "+3 dB", "−2 dB", "0 dB" - pravi znak minus (U+2212) */
+/* "+3 dB", "−2 dB", "0 dB" - real minus sign (U+2212) */
 void ui_fmt_signed(char * buf, size_t len, int32_t v, const char * unit)
 {
     const char * sign = v > 0 ? "+" : (v < 0 ? "\xE2\x88\x92" : "");
     snprintf(buf, len, "%s%d%s%s", sign, (int)abs((int)v), unit ? " " : "", unit ? unit : "");
 }
 
-/* short: "C", "L3", "D4"   dugo: "Centar", "Levo 3", "Desno 4" */
+/* short: "C", "L3", "D4"   long: "Centar", "Levo 3", "Desno 4" */
 void ui_fmt_balance(char * buf, size_t len, int32_t bal, bool short_form)
 {
     if(bal == 0) snprintf(buf, len, "%s", short_form ? "C" : "Centar");

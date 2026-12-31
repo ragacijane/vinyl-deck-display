@@ -1,18 +1,18 @@
 /**
- * amp_hal.h - hardverska apstrakcija pojacala
+ * amp_hal.h - amplifier hardware abstraction
  *
- * Ovo je JEDINI interfejs izmedju korisnickog interfejsa i elektronike.
- * UI nikada ne pristupa hardveru direktno: poziva amp_hal_set_*() i
- * prikazuje stanje koje dobije kroz amp_hal_get_state() / callback.
+ * This is the ONLY interface between the user interface and the electronics.
+ * The UI never touches the hardware directly: it calls amp_hal_set_*() and
+ * shows the state it gets from amp_hal_get_state() / the callback.
  *
- * Implementacije:
- *   amp_hal_sim.c    - simulacija za SDL prototip (ovaj projekat)
- *   amp_hal_esp32.c  - buduca implementacija za stvarni hardver
- *                      (I2C/SPI kontrola jacine i tona, GPIO za mute i
- *                      relej izbora ulaza, enkoder na prednjoj ploci...)
+ * Implementations:
+ *   amp_hal_sim.c    - simulation, used by the simulator and the board today
+ *   amp_hal_esp32.c  - future implementation for real hardware
+ *                      (I2C/SPI volume and tone control, GPIO for mute and
+ *                      the input relay, front panel encoder...)
  *
- * Pravilo: set funkcije vracaju vrednost koju je hardver STVARNO prihvatio
- * (posle ogranicavanja/zaokruzivanja na korak cipa), a UI prikazuje nju.
+ * Rule: set functions return the value the hardware ACTUALLY accepted (after
+ * clamping / rounding to the chip's step), and the UI shows that value.
  */
 #ifndef AMP_HAL_H
 #define AMP_HAL_H
@@ -24,18 +24,18 @@
 extern "C" {
 #endif
 
-/* ---------------------------------------------------------------- opsezi */
-/* Privremene vrednosti; konacne zavise od izabranog cipa za jacinu/ton. */
+/* ---------------------------------------------------------------- ranges */
+/* Temporary values; the final ones depend on the chosen volume/tone chip. */
 #define AMP_VOLUME_MIN      0
 #define AMP_VOLUME_MAX      100
 #define AMP_TONE_MIN_DB     (-10)
 #define AMP_TONE_MAX_DB     10
-#define AMP_BALANCE_MIN     (-10)   /* -10 = potpuno levo */
-#define AMP_BALANCE_MAX     10      /* +10 = potpuno desno */
+#define AMP_BALANCE_MIN     (-10)   /* -10 = full left */
+#define AMP_BALANCE_MAX     10      /* +10 = full right */
 
 typedef enum {
-    AMP_SOURCE_PHONO = 0,       /* gramofon - osnovni, stvarni ulaz */
-    AMP_SOURCE_BLUETOOTH_DEMO,  /* SAMO DEMONSTRACIJA - nije u planu hardvera */
+    AMP_SOURCE_PHONO = 0,       /* turntable, the main and real input */
+    AMP_SOURCE_BLUETOOTH_DEMO,  /* DEMO ONLY, not in the hardware plan */
     AMP_SOURCE_COUNT
 } amp_source_t;
 
@@ -48,16 +48,16 @@ typedef struct {
     int32_t      balance;       /* AMP_BALANCE_MIN..AMP_BALANCE_MAX */
 } amp_state_t;
 
-/* Koje polje se promenilo (bit maska) - za callback. */
+/* Which field changed (bit mask), for the callback. */
 enum {
     AMP_CHANGED_VOLUME  = 1 << 0,
     AMP_CHANGED_MUTE    = 1 << 1,
     AMP_CHANGED_SOURCE  = 1 << 2,
-    AMP_CHANGED_TONE    = 1 << 3,   /* bass, treble ili balance */
+    AMP_CHANGED_TONE    = 1 << 3,   /* bass, treble or balance */
 };
 
-/** Poziva se kad se stanje promeni IZVAN UI-ja (npr. fizicki enkoder,
- *  IR daljinski, zastita pojacala). Poziva se iz glavne (LVGL) niti. */
+/** Called when the state changes OUTSIDE the UI (e.g. physical encoder,
+ *  IR remote, amplifier protection). Must be called from the LVGL task. */
 typedef void (*amp_state_cb_t)(const amp_state_t * state, uint32_t changed, void * user);
 
 bool     amp_hal_init(void);
@@ -71,7 +71,7 @@ int32_t  amp_hal_set_bass(int32_t db);
 int32_t  amp_hal_set_treble(int32_t db);
 int32_t  amp_hal_set_balance(int32_t balance);
 
-/** true ako izvor postoji na stvarnom hardveru (false = samo demo). */
+/** true if the source exists on real hardware (false = demo only). */
 bool     amp_hal_source_is_real(amp_source_t src);
 
 #ifdef __cplusplus

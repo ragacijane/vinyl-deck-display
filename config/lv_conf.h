@@ -17,13 +17,13 @@
 #ifndef LV_CONF_H
 #define LV_CONF_H
 
-/* Konfiguracija za hi-fi prototip (LVGL v9.2.x).
- * Izmene u odnosu na lv_conf_template.h:
- *  - LV_COLOR_DEPTH 16 (RGB565, kao tipicni 800x480 RGB paneli na ESP32-S3)
- *  - stdlib malloc/string/sprintf iz C biblioteke
- *  - LOG ukljucen, Montserrat 16-28 (za simbole/ikonice), tamna tema
- *  - SNAPSHOT ukljucen (za --screenshot), SDL drajver ukljucen
- * Na ESP32 se isti fajl koristi uz LV_USE_SDL 0 i odgovarajuci malloc (PSRAM). */
+/* Configuration for the vinyl deck display (LVGL v9.2.x).
+ * Changes from lv_conf_template.h:
+ *  - LV_COLOR_DEPTH 16 (RGB565, like typical RGB panels on ESP32-S3)
+ *  - malloc/string/sprintf from the C library
+ *  - LOG on, Montserrat 16-28 (for symbols/icons), dark theme
+ *  - SNAPSHOT on (for --screenshot), SDL driver on
+ * The ESP32 build uses the same file with LV_USE_SDL 0 (see the ARDUINO check below). */
 
 /*If you need to include anything here, do it inside the `__ASSEMBLY__` guard */
 #if  0 && defined(__ASSEMBLY__)

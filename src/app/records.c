@@ -5,7 +5,7 @@ LV_IMAGE_DECLARE(img_cover_danube);
 LV_IMAGE_DECLARE(img_cover_neon);
 LV_IMAGE_DECLARE(img_cover_autumn);
 
-/* Izmisljeni izvodjaci i albumi - samo demonstracioni podaci. */
+/* Made-up artists and albums, demo data only. */
 static const record_t s_records[] = {
     { "Ponoćni Dunav", "Orkestar Tihe Reke", "LP · 1974 · 33⅓ o/min",
       &img_cover_danube,    0xE07A3A, 0xC8552E },

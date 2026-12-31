@@ -1,17 +1,17 @@
 /**
  * main.c - SDL simulator (macOS / Linux / Windows)
  *
- * Na ESP32 ovaj fajl se zamenjuje inicijalizacijom panela, touch
- * kontrolera i LVGL tick-a; ui_init() i amp_hal ostaju isti.
+ * On the ESP32 this file is replaced by esp32/src/main.cpp (panel, touch,
+ * LVGL tick); ui_init() and amp_hal stay the same.
  *
- * Opcije:
- *   --zoom N           uvecaj prozor N puta (npr. 2 na Retina ekranu)
- *   --screenshot DIR   napravi snimke ekrana (PPM) u DIR i izadji
+ * Options:
+ *   --zoom N           enlarge the window N times (e.g. 2 on a Retina screen)
+ *   --screenshot DIR   save screenshots (PPM) to DIR and exit
  *
- * Tastatura / tockic misa glume FIZICKE kontrole buduceg uredjaja
- * (idu kroz amp_hal, pa UI dobija obavestenje kao od pravog hardvera):
- *   strelice gore/dole, + / -, tockic misa   jacina
- *   M                                        mute
+ * The keyboard / mouse wheel act as the PHYSICAL controls of the future device
+ * (they go through amp_hal, so the UI is notified as if by real hardware):
+ *   arrow keys, + / -, mouse wheel   volume
+ *   M                               mute
  */
 #include "lvgl.h"
 #include LV_SDL_INCLUDE_PATH
@@ -28,7 +28,7 @@
 #define HOR_RES 1024
 #define VER_RES 600
 
-/* ---------------------------------------------------------------- simulirane fizicke kontrole */
+/* ---------------------------------------------------------------- simulated physical controls */
 
 static int sdl_watch(void * user, SDL_Event * ev)
 {
@@ -53,7 +53,7 @@ static int sdl_watch(void * user, SDL_Event * ev)
     return 1;
 }
 
-/* ---------------------------------------------------------------- snimci ekrana */
+/* ---------------------------------------------------------------- screenshots */
 
 static void run_for(uint32_t ms)
 {
@@ -97,12 +97,12 @@ static bool save_ppm(const char * dir, const char * name)
 
 static void make_screenshots(const char * dir)
 {
-    run_for(1200);                          /* pocetna animacija */
-    save_ppm(dir, "01_glavni_ekran");
+    run_for(1200);                          /* let the UI settle */
+    save_ppm(dir, "01_vinyl");
 
     ui_dev_open_record_picker();
     run_for(400);
-    save_ppm(dir, "02_izbor_ploce");
+    save_ppm(dir, "02_record_picker");
     ui_dev_close_overlays();
 
     records_select(1);
@@ -110,13 +110,13 @@ static void make_screenshots(const char * dir)
     amp_hal_set_mute(true);
     ui_refresh_all();
     run_for(300);
-    save_ppm(dir, "03_druga_ploca_mute");
+    save_ppm(dir, "03_vinyl_mute");
 
     amp_hal_set_mute(false);
     ui_refresh_all();
     ui_dev_open_source_picker();
     run_for(400);
-    save_ppm(dir, "04_izbor_izvora");
+    save_ppm(dir, "04_source_picker");
     ui_dev_close_overlays();
 
     amp_hal_set_source(AMP_SOURCE_BLUETOOTH_DEMO);
@@ -131,7 +131,7 @@ static void make_screenshots(const char * dir)
     ui_refresh_all();
     ui_show_settings(false);
     run_for(300);
-    save_ppm(dir, "06_podesavanje_tona");
+    save_ppm(dir, "06_tone_settings");
 }
 
 /* ---------------------------------------------------------------- main */
@@ -144,19 +144,19 @@ int main(int argc, char ** argv)
         if(!strcmp(argv[i], "--screenshot") && i + 1 < argc) shot_dir = argv[++i];
         else if(!strcmp(argv[i], "--zoom") && i + 1 < argc) zoom = atoi(argv[++i]);
         else {
-            printf("Upotreba: %s [--zoom N] [--screenshot DIR]\n", argv[0]);
+            printf("Usage: %s [--zoom N] [--screenshot DIR]\n", argv[0]);
             return 1;
         }
     }
 
-    setvbuf(stdout, NULL, _IOLBF, 0);   /* [HAL-SIM] linije odmah u terminal/log */
+    setvbuf(stdout, NULL, _IOLBF, 0);   /* print [HAL-SIM] lines right away */
     lv_init();
     lv_display_t * disp = lv_sdl_window_create(HOR_RES, VER_RES);
     if(!disp) {
-        fprintf(stderr, "Ne mogu da otvorim SDL prozor.\n");
+        fprintf(stderr, "Cannot open the SDL window.\n");
         return 1;
     }
-    lv_sdl_window_set_title(disp, "Hi-Fi pojacalo · LVGL prototip 1024x600");
+    lv_sdl_window_set_title(disp, "Vinyl deck display · simulator 1024x600");
     if(zoom > 1) lv_sdl_window_set_zoom(disp, (uint8_t)zoom);
     lv_sdl_mouse_create();
     SDL_AddEventWatch(sdl_watch, NULL);
@@ -169,7 +169,7 @@ int main(int argc, char ** argv)
         return 0;
     }
 
-    printf("Prototip radi. Misem: sve kontrole. Tastatura: strelice/+/- = jacina, M = mute.\n");
+    printf("Running. Mouse: all controls. Keyboard: arrows/+/- = volume, M = mute.\n");
     while(1) {
         uint32_t idle = lv_timer_handler();
         if(idle > 16) idle = 16;

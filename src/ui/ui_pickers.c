@@ -1,10 +1,10 @@
 /**
- * ui_pickers.c - modalni prozori: izbor ploce (simulacija rucnog izbora)
- * i izbor izvora (Phono = stvarni ulaz, Bluetooth = samo demonstracija)
+ * ui_pickers.c - dialogs: record picker (simulates choosing by hand),
+ * source picker (Phono = real input, Bluetooth = demo only), theme picker
  */
 #include "ui_internal.h"
 
-#define OVERLAY_TAG  ((void *)0x0FE1)   /* prepoznavanje overlay objekata */
+#define OVERLAY_TAG  ((void *)0x0FE1)   /* marks overlay objects */
 
 /* ================================================================ overlay */
 
@@ -15,7 +15,7 @@ static void overlay_close(lv_obj_t * overlay)
 
 static void overlay_bg_cb(lv_event_t * e)
 {
-    /* klik na zatamnjenu pozadinu (ne na panel) zatvara prozor */
+    /* a tap on the dimmed background (not the panel) closes it */
     if(lv_event_get_target(e) == lv_event_get_current_target(e))
         overlay_close(lv_event_get_current_target(e));
 }
@@ -58,7 +58,7 @@ static lv_obj_t * overlay_create(lv_obj_t * scr, int32_t w, lv_obj_t ** overlay_
     lv_obj_align(x, LV_ALIGN_TOP_RIGHT, 10, -10);
     lv_obj_add_event_cb(x, close_btn_cb, LV_EVENT_CLICKED, ov);
 
-    /* kratka animacija pojavljivanja */
+    /* short appear animation */
     lv_obj_fade_in(ov, 160, 0);
     *overlay_out = ov;
     return p;
@@ -72,13 +72,13 @@ void ui_overlay_close_all(lv_obj_t * scr)
     }
 }
 
-/* ================================================================ izbor ploce */
+/* ================================================================ record picker */
 
 static void record_click_cb(lv_event_t * e)
 {
     uint32_t idx = (uint32_t)(intptr_t)lv_event_get_user_data(e);
     lv_obj_t * card = lv_event_get_current_target(e);
-    /* overlay je: overlay -> panel -> red -> kartica */
+    /* tree: overlay -> panel -> row -> card */
     lv_obj_t * ov = lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(card)));
     records_select(idx);
     overlay_close(ov);
@@ -140,7 +140,7 @@ void ui_record_picker_open(lv_obj_t * scr)
     }
 }
 
-/* ================================================================ izbor izvora */
+/* ================================================================ source picker */
 
 static void source_click_cb(lv_event_t * e)
 {
