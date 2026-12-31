@@ -5,13 +5,17 @@
  * nijedan GPIO osim ekrana, dodira i njihovog I2C ekspandera se ne koristi.
  *
  * Slika za ekran je u PSRAM-u i ekran je stalno cita. Zato LVGL crta u internom
- * RAM-u, a u PSRAM ide samo gotov rezultat: manje opterecenja, manje treperenja.
+ * RAM-u, a u PSRAM ide samo gotov rezultat. Slike su dve (frame_pair.h): nova se
+ * prikaze tek kad je cela gotova, pa se ne vidi kako se slaze.
  */
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_display_panel.hpp>
 #include <lvgl.h>
 #include <stdarg.h>
+
+#include "frame_pair.h"
+#include "scanout.h"
 
 extern "C" {
 #include "amp_hal.h"
@@ -25,8 +29,7 @@ static constexpr int BOUNCE_LINES = 20;     /* 600 / 20 = 30 delova: mora biti p
 static constexpr int DRAW_LINES = 32;       /* bafer za crtanje: 1024 x 32 x 2 = 64 KB */
 static constexpr uint32_t UI_TASK_STACK = 16 * 1024;
 
-static uint16_t * s_fb;                     /* slika koju ekran prikazuje */
-static int s_width;
+static FramePair s_pair;
 static uint32_t s_frames;
 static uint32_t s_slowest_ms;
 
@@ -67,15 +70,21 @@ static void lvgl_log_cb(lv_log_level_t level, const char * text)
     log_text(text);
 }
 
-/* LVGL crta u mali bafer u internom RAM-u, a gotov deo se ovde prepise u sliku
- * (PSRAM). Ekran istu sliku cita kroz isti kes, pa ne treba upis kesa. */
+/* Ceka se na pocetku sledeceg kadra, a ne na kraju ovog: crtanje za to vreme
+ * vec tece. Slike se citaju i pisu kroz isti kes, pa ne treba upis kesa. */
 static void flush_cb(lv_display_t * disp, const lv_area_t * area, uint8_t * px)
 {
-    const int32_t w = lv_area_get_width(area);
-    auto * src = reinterpret_cast<const uint16_t *>(px);
-    uint16_t * dst = s_fb + area->y1 * s_width + area->x1;
-    for(int32_t y = area->y1; y <= area->y2; y++, src += w, dst += s_width) memcpy(dst, src, w * 2);
-    if(lv_display_flush_is_last(disp)) s_frames++;
+    static bool first = true;
+    if(first) {
+        scanout_wait();
+        s_pair.sync();
+    }
+    s_pair.write(area->x1, area->y1, area->x2, area->y2, reinterpret_cast<const uint16_t *>(px));
+    first = lv_display_flush_is_last(disp);
+    if(first) {
+        scanout_show(s_pair.swap());
+        s_frames++;
+    }
     lv_display_flush_ready(disp);
 }
 
@@ -190,10 +199,10 @@ static bool start_display(void)
     if(!board->init()) { say("[GRESKA] board init\n"); return false; }
     LCD * lcd = board->getLCD();
     if(!lcd) { say("[GRESKA] nema ekrana\n"); return false; }
-    lcd->configFrameBufferNumber(1);
+    if(!scanout_alloc(lcd->getFrameWidth(), lcd->getFrameHeight())) { say("[GRESKA] memorija za sliku\n"); return false; }
     static_cast<BusRGB *>(lcd->getBus())->configRGB_BounceBufferSize(lcd->getFrameWidth() * BOUNCE_LINES);
     if(!board->begin()) { say("[GRESKA] board begin\n"); return false; }
-
+    if(!scanout_running()) { say("[GRESKA] slanje slike\n"); return false; }
     return true;
 }
 
@@ -202,11 +211,9 @@ static bool start_ui(void)
     Board * board = s_board;
     LCD * lcd = board->getLCD();
     const int w = lcd->getFrameWidth(), h = lcd->getFrameHeight();
-    s_width = w;
-    s_fb = static_cast<uint16_t *>(lcd->getFrameBufferByIndex(0));
     const size_t draw_size = w * DRAW_LINES * 2;
     void * draw = heap_caps_malloc(draw_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if(!s_fb || !draw) { say("[GRESKA] baferi za sliku\n"); return false; }
+    if(!draw) { say("[GRESKA] baferi za sliku\n"); return false; }
     say("[OK] ekran %dx%d\n", w, h);
 
     lv_init();
@@ -215,6 +222,7 @@ static bool start_ui(void)
     lv_display_t * disp = lv_display_create(w, h);
     lv_display_set_flush_cb(disp, flush_cb);
     lv_display_set_buffers(disp, draw, nullptr, draw_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    s_pair.init(scanout_image(0), scanout_image(1), w);
 
     Touch * touch = board->getTouch();
     if(touch) {
@@ -249,8 +257,8 @@ static void ui_task(void *)
         serial_commands();
         vTaskDelay(pdMS_TO_TICKS(LV_CLAMP(2, idle, 20)));
         if(millis() - last >= 5000) {
-            say("[STAT] %lu kadrova za 5 s, najsporiji %lu ms, stek %u, radi %lu s\n",
-                          (unsigned long)s_frames, (unsigned long)s_slowest_ms,
+            say("[STAT] %lu kadrova za 5 s, najsporiji %lu ms, ispravljenih bafera %lu, stek %u, radi %lu s\n",
+                          (unsigned long)s_frames, (unsigned long)s_slowest_ms, (unsigned long)scanout_corrections(),
                           (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned long)(millis() / 1000));
             s_frames = 0;
             s_slowest_ms = 0;
