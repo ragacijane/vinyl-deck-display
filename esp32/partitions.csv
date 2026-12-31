@@ -1,4 +1,4 @@
-# Dva jednaka mesta za program: neuspelo azuriranje preko WiFi-ja ostavlja stari.
+# Two equal program slots: a failed WiFi update leaves the old one in place.
 # Name,   Type, SubType,  Offset,   Size
 nvs,      data, nvs,      0x9000,   0x5000
 otadata,  data, ota,      0xe000,   0x2000

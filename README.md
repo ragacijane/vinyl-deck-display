@@ -1,161 +1,146 @@
-# Hi-Fi pojačalo + gramofon · LVGL prototip (1024 × 600)
+# Vinyl deck display
 
-Pravi LVGL program (C, LVGL v9.2.2) koji se na Mac-u pokreće kroz SDL simulator,
-u prozoru 1024 × 600. Ekran je vodoravni touchscreen od 5 inča. Sve kontrole rade mišem.
+Touchscreen interface for a hi-fi amplifier with a turntable. It runs on a
+**Waveshare ESP32-S3-Touch-LCD-5B** (5 inch, 1024 × 600) and, with the same UI code,
+in a desktop simulator.
 
-![Glavni ekran](docs/screenshots/01_vinyl.png)
-
-## Pokretanje na macOS-u
-
-Potrebno je jednom instalirati alate:
-
-```bash
-xcode-select --install          # kompajler (clang) i git; preskoči ako već postoje
-brew install cmake sdl2         # Homebrew: https://brew.sh
-```
-
-Build i pokretanje:
-
-```bash
-cd hifi-amp-lvgl
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-./build/hifi_sim
-```
-
-- Pri prvom `cmake` LVGL v9.2.2 se preuzima sa GitHub-a (potreban je internet samo tada).
-  Za offline build: `git clone -b v9.2.2 --depth 1 https://github.com/lvgl/lvgl.git`, pa
-  `cmake -S . -B build -DLVGL_DIR=/putanja/do/lvgl`.
-- Ako CMake ne nađe SDL2: `cmake -S . -B build -DCMAKE_PREFIX_PATH=$(brew --prefix)`.
-- `./build/hifi_sim --zoom 2` otvara dvostruko veći prozor.
-- `./build/hifi_sim --screenshot docs/screenshots` pravi snimke svih ekrana (PPM) i izlazi.
-
-Program ne koristi internet i ne učitava fajlove u radu: fontovi i slike su ugrađeni u program.
-
-### Visual Studio Code
-
-1. Instaliraj [VS Code](https://code.visualstudio.com) i alate iz koraka iznad (`xcode-select --install`, `brew install cmake sdl2`).
-2. U VS Code-u: **File → Open Folder…** i izaberi folder projekta. Kada se pojavi ponuda
-   „Install recommended extensions”, prihvati je. Instaliraće C/C++, CMake Tools i CodeLLDB.
-3. **⌘⇧B** (Terminal → Run Build Task) builda projekat u `build/` (Debug).
-4. **F5** builda i pokreće simulator u debageru (breakpoint-i rade u `src/`).
-   Bez debagera: **⌘⇧P → Tasks: Run Task → Run simulator**.
-5. Ako CMake Tools pita za „kit”, izaberi **Clang** (Apple clang iz Xcode alata).
-
-Konfiguracija je u `.vscode/` (tasks, launch, preporučene ekstenzije).
-
-### Kontrole u simulatoru
-
-| Radnja | Miš / dodir | Tastatura / točkić (glumi fizičko dugme uređaja) |
+| | | |
 |---|---|---|
-| Jačina | povlačenje luka, dugmad − / + (drži za brže) | ↑ ↓ ← →, + −, točkić miša |
-| Mute | dugme „Mute” | M |
-| Izvor | klik na „PHONO Gramofon” gore levo | |
-| Podešavanje tona | zupčanik gore desno ili sažetak „BAS · VISOKI · BALANS” | |
+| ![Vinyl](docs/screenshots/01_vinyl.png) | ![Retro radio](docs/screenshots/08_retro_radio.png) | ![VU meters](docs/screenshots/09_vu_meters.png) |
+| ![Nixie](docs/screenshots/10_nixie.png) | ![80s hi-fi](docs/screenshots/11_hifi_80s.png) | ![Minimal](docs/screenshots/12_minimal.png) |
 
-Svaka promena ispisuje u terminalu šta bi išlo ka elektronici, npr. `[HAL-SIM] volume -> 42`.
+> **The amplifier is simulated.** The display and touch are real, but volume, mute, source
+> and tone are only values in memory. No amplifier pin is driven yet.
 
-## Šta je na ekranima
+## Branches
 
-- **Glavni ekran:** omot sa vinilom koji izviruje, naziv albuma i izvođač, analogna skala
-  jačine (0–100) sa velikim brojem, − / +, Mute, izabrani izvor i sažetak tona.
-  Pozadina ima topli sjaj u boji ploče. Prikazana je jedna demo ploča, jer gramofon ne šalje podatke.
-- **Izvor:** „Phono · Gramofon” je stvarni ulaz. „Bluetooth” je odvojen pod
-  „SAMO ZA DEMONSTRACIJU” i svuda nosi oznaku DEMO.
-- **Teme** (zupčanik → „Tema"): Vinyl i Lampaš (jačina na tri Nixie cevi).
-  Na ploči se izbor pamti, a promena teme kratko restartuje ploču (jačina i ostalo ostaju isti).
-  Nova tema je jedan `src/ui/ui_face_*.c` i red u tabeli u `ui.c`.
-  Grana `sest-tema` čuva verziju sa šest tema i ručnim izborom ploče.
-- **Podešavanje tona:** bas, visoki tonovi (±10 dB) i balans (L 10 … D 10), dugme „Ravno”
-  i kriva frekvencijskog odziva koja se menja dok pomeraš klizač.
+| Branch | What it is |
+|---|---|
+| `vinyl` | The first version: one theme (Vinyl) with the record picker. Simple display code. |
+| `all-themes` (this one) | Six themes, saved theme choice, own display driver code, overheating and crash protection. New work goes here. |
+| `main` | The original desktop-only prototype. |
 
-Nema trake napretka pesme ni dugmadi za preskakanje, jer gramofon ne daje takve podatke.
+## Run it on the board
 
-## Na ploči (Waveshare ESP32-S3-Touch-LCD-5B)
-
-Isti UI se builda za ploču iz foldera `esp32/` (PlatformIO, Arduino-ESP32 3.2.0, LVGL 9.2.2).
-Pojačalo je i tamo **simulirano**, a promene se ispisuju na USB serijski port.
+You need [PlatformIO](https://platformio.org). Replace `COM9` with your port.
 
 ```bash
 cd esp32
 pio run                                  # build
-pio run -t upload --upload-port COM9     # upis na ploču (menja postojeći program)
-pio device monitor                       # ispis
+pio run -t upload --upload-port COM9     # flash (replaces the program on the board)
+pio device monitor                       # log output
 ```
 
-Preko serijskog porta može i bez dodira: `0`-`1` bira temu, `b` meri brzinu crtanja, `p` podešavanja.
+Only the **5B** (1024 × 600) is supported, not the plain 5 (800 × 480).
+Built with Arduino-ESP32 3.2.0 (ESP-IDF 5.4.1), ESP32_Display_Panel 2.0.0 and LVGL 9.2.2.
 
-Zaštita (`esp32/src/guard.cpp`):
+## Run it on a computer (simulator)
 
-- **Temperatura čipa** se meri svakih 5 s. Od 80 °C crta se ređe, od 90 °C ekran se gasi i ploča
-  spava 2 minuta. To je temperatura *unutar* čipa; modul N16R8 je predviđen za okolinu do 65 °C,
-  pa u kućištu pojačala treba proveriti provetravanje.
-- **Watchdog:** ako se crtanje zaglavi, ploča se sama restartuje. Posle tri uzastopna pada čeka 30 s.
-- **Upis u flash** dok ekran radi bezbedan je samo iz zadatka na jezgru 1 (slika može da trepne).
-- **Dva mesta za program** po 6 MB, za buduće ažuriranje preko WiFi-ja.
+Needs CMake, a C compiler, git and SDL2 (macOS: `brew install cmake sdl2`,
+Ubuntu: `apt install cmake libsdl2-dev`).
 
-`[STAT]` na serijskom portu ispisuje temperaturu, slobodnu memoriju i opterećenje ekrana.
+```bash
+cmake -S . -B build
+cmake --build build -j
+./build/hifi_sim                         # --theme 0-5, --zoom 2 for a bigger window
+./build/hifi_sim --screenshot some/dir   # save every screen as PPM and exit (the directory must exist)
+```
 
-ESP32-S3 ima WiFi i samo Bluetooth **LE**. Muzika sa telefona (A2DP) traži klasični Bluetooth,
-dakle poseban prijemnik ili običan ESP32.
+The first configure downloads LVGL. Offline: `-DLVGL_DIR=/path/to/lvgl` (tag v9.2.2).
+In VS Code, open the folder, accept the recommended extensions and press F5.
 
-Obična verzija 5 (800×480) nije podržana, samo **5B** (1024×600).
+| Action | Mouse / touch | Keyboard / wheel (acts as the physical knob) |
+|---|---|---|
+| Volume | drag the arc, dial, meter, bars or slider, or − / + (hold to repeat) | arrows, + −, wheel |
+| Mute | Mute button | M |
+| Source, record, tone, theme | buttons on screen | |
 
-## Struktura
+## Where things are
 
 ```
 src/
-  main.c              SDL prozor, miš, simulirane fizičke kontrole, --screenshot
-  hal/amp_hal.h       JEDINI interfejs ka elektronici (jačina, mute, izvor, ton)
-  hal/amp_hal_sim.c   simulacija: stanje u memoriji + ispis u terminal
-  app/records.[ch]    podaci o prikazanoj demo ploči
-  ui/                 LVGL ekrani (ne znaju ništa o hardveru, samo amp_hal.h)
-assets/fonts, images  ugrađeni fontovi i slike (C nizovi)
-config/lv_conf.h      LVGL konfiguracija (RGB565, kao tipični ESP32 paneli)
-tools/                skripte koje su generisale fontove i slike
+  main.c               simulator only: window, mouse, keyboard, screenshots
+  hal/amp_hal.h        the ONLY interface to the amplifier electronics
+  hal/amp_hal_sim.c    simulated amplifier (used by the simulator and the board)
+  app/records.[ch]     demo record catalog
+  ui/                  all screens; shared by the simulator and the board
+    ui.c               startup, navigation, list of themes
+    ui_face_*.c        one file per theme
+    ui_face.[ch]       buttons, sliders and backdrop shared by the themes
+    ui_settings.c      tone settings
+    ui_pickers.c       record, source and theme dialogs
+esp32/                 PlatformIO project for the board
+  src/main.cpp         startup, touch, LVGL, saved theme, serial commands
+  src/scanout.*        feeds the picture to the screen
+  src/frame_pair.h     two pictures: one shown, one being updated
+  src/guard.*          temperature, watchdog, repeated crashes
+assets/                fonts and images as C arrays
+tools/                 scripts that generated them
+config/lv_conf.h       LVGL configuration
 ```
 
-UI poziva `amp_hal_set_volume()` i ostale funkcije, a zatim prikazuje vrednost koju je „hardver” prihvatio.
-Promene koje dolaze sa samog uređaja (enkoder, IR daljinski) stižu nazad kroz
-`amp_hal_set_listener()` callback. Tastatura u simulatoru koristi baš taj put.
-Za stvarni uređaj se piše `amp_hal_esp32.c` sa istim funkcijama, a `ui/` ostaje nepromenjen.
+**Add a theme:** write `src/ui/ui_face_<name>.c` with `create()` and `refresh()`, declare it in
+`ui_face.h` and add it at the end of `s_faces` in `ui.c`. The position is the saved theme number.
 
-## Šta je simulirano
+## How the board uses its two cores
 
-| Funkcija | Stanje u prototipu |
+| Core | Job |
 |---|---|
-| Jačina, mute | vrednost u memoriji (`amp_hal_sim.c`); ne kontroliše se nikakav čip |
-| Bas / visoki / balans | vrednost u memoriji; kriva na ekranu je *približan* prikaz (prelomi ~150 Hz i ~4 kHz su pretpostavka) |
-| Izbor izvora | Phono je jedini planirani ulaz; **Bluetooth je samo demonstracija** promene izvora |
-| Podaci o ploči i omoti | jedan izmišljen album i originalan omot generisan skriptom |
-| Fizičke kontrole | tastatura i točkić miša glume enkoder i taster |
-| Čuvanje podešavanja | ne postoji; posle restarta sve se vraća na početne vrednosti |
+| 1 | Drawing **and** feeding the picture to the screen |
+| 0 | Free: reserved for WiFi, a server and Bluetooth, so a phone app can control the amplifier |
 
-## Šta treba definisati kada izabereš hardver
+Keep both display jobs on core 1. When they were split across cores they fought for the
+external memory and the picture jumped.
 
-1. **Ekran i ESP32:** tačan model 5" panela (RGB paralelni, SPI ili MIPI), touch kontroler
-   (GT911, FT5x06…), ESP32-S3 sa PSRAM-om (preporuka za 1024×600, zbog dve slike u memoriji).
-2. **Kontrola jačine:** digitalni potenciometar / volume čip (npr. PGA2311, MUSES72320) ili motorizovani potenciometar.
-   Od toga zavise korak u dB, opseg i da li se prikazuje 0–100 ili dB.
-3. **Ton i balans:** čip za ton (npr. TDA7439 ili TDA7318, preko I²C), DSP ili analogno kolo. To određuje korake (1 ili 2 dB), opseg i prelomne frekvencije.
-   Ako ton ostane analogan i nije pod kontrolom mikrokontrolera, taj ekran postaje samo prikaz ili otpada.
-4. **Mute:** relej ili mute pin na pojačalu, sa odloženim uključivanjem da ne pucketa.
-   Takođe treba odlučiti da li pomeranje jačine automatski ukida mute (sada ne ukida).
-5. **Fizičke kontrole:** da li postoji enkoder, taster ili IR daljinski. Oni idu kroz `amp_hal` callback.
-6. **Phono pretpojačalo:** MM ili MC, da li je ugrađeno i da li ima opcije koje UI treba da prikaže.
-7. **Katalog ploča:** gde se čuvaju ploče i omoti (flash, SD kartica, unos preko telefona, NFC nalepnica na omotu)
-   i kako se dodaju nove. Omot 375×375 u RGB565 zauzima oko 275 KB.
-8. **Čuvanje stanja:** NVS/flash za jačinu i ton (i pravilo da se pri paljenju ne kreće glasno).
-9. **Drugi izvori:** Bluetooth je sada samo demonstracija. Ako ga želiš u stvarnosti, potreban je
-   modul (ESP32 klasični BT ili poseban prijemnik) i nov red u `amp_source_t`.
+**Rule for WiFi/Bluetooth code:** while the screen runs, write to flash (NVS, OTA, files) only
+from a task pinned to core 1. A write from core 0 can crash the program. Details are in
+`esp32/src/main.cpp`. Changing the theme restarts the board for this reason; volume, tone, source
+and record are kept.
 
-## Licence resursa
+### Protection
 
-- Fontovi **Inter** i **Playfair Display**: SIL Open Font License 1.1 (`tools/fonts_src/OFL-Inter-and-Playfair.txt`).
-- Montserrat i ikonice: ugrađeni u LVGL (MIT / OFL).
-- Omoti, vinil i sjaj: originalni, generisani sa `tools/gen_assets.py`. Izvođači i albumi su izmišljeni.
-- LVGL: MIT licenca.
+- **Chip temperature**, read every 5 s: from 80 °C it draws less often, from 90 °C the screen turns
+  off and the board sleeps for 2 minutes. The module is rated for up to 65 °C *ambient*, so check
+  the airflow inside the amplifier case.
+- **Watchdog:** the board restarts if drawing hangs. After three crashes in a row it waits 30 s.
+- **Two 6 MB program slots**, ready for updates over WiFi.
 
-Regenerisanje resursa (nije potrebno za build):
-`pip install pillow numpy fonttools && python3 tools/gen_assets.py`,
-`npm i -g lv_font_conv && bash tools/gen_fonts.sh`.
+### Serial commands
+
+`0`-`5` pick a theme, `b` measures drawing speed, `p` exercises the settings screen.
+Every 5 s a `[STAT]` line shows temperature, free memory and display load.
+
+## Real and simulated
+
+| Feature | Today |
+|---|---|
+| Display, touch | real |
+| Volume, mute, bass, treble, balance | values in memory, printed as `[HAL-SIM] ...` |
+| Frequency curve | approximate; corners at ~150 Hz and ~4 kHz are assumptions |
+| Phono source | the planned real input, not wired yet |
+| Bluetooth source | demo only |
+| Records and covers | four made-up albums; a turntable sends no album data |
+| VU meters and bars | show the set volume, not the music |
+| Saved after power off | only the theme |
+
+To connect real hardware, write `amp_hal_esp32.c` with the functions from `amp_hal.h`.
+The UI does not change. Changes made outside the UI (encoder, remote, phone app) come in
+through `amp_hal_set_listener()` and must be delivered from the LVGL task on core 1.
+
+## To decide with the hardware
+
+1. **Volume:** digital volume chip or motorized potentiometer. Sets the step and range.
+2. **Tone and balance:** tone chip, DSP or analog circuit. If it stays analog, the tone screen goes.
+3. **Mute:** relay or amplifier mute pin, and whether changing the volume should unmute (now it does not).
+4. **Physical controls:** encoder, buttons, IR remote.
+5. **Phono preamp:** MM or MC, and any options to show.
+6. **Record catalog:** where records and covers are stored and how new ones are added.
+7. **Startup:** which settings to restore, and a safe volume limit at power on.
+8. **Bluetooth:** the ESP32-S3 only has Bluetooth LE, which suits control from a phone. Playing music
+   from a phone needs a separate receiver or a classic ESP32.
+
+## Licenses
+
+- Inter and Playfair Display fonts: SIL Open Font License 1.1 (`tools/fonts_src/OFL-Inter-and-Playfair.txt`).
+- Montserrat and icons: part of LVGL (MIT / OFL). LVGL: MIT.
+- Covers and vinyl: original, generated by `tools/gen_assets.py`. Artists and albums are made up.

@@ -1,9 +1,9 @@
 /**
- * ui_settings.c - podesavanje tona: bas, visoki tonovi, balans
+ * ui_settings.c - tone settings: bass, treble, balance
  *
- * Gornja kartica prikazuje priblizni frekvencijski odziv (bas i visoki
- * kao "shelving" filteri) i menja se uzivo dok se pomeraju klizaci.
- * Stvarne prelomne frekvencije zavise od cipa/kola za ton.
+ * The top card shows an approximate frequency response (bass and treble as
+ * shelving filters) that changes live while the sliders move.
+ * The real corner frequencies depend on the tone chip/circuit.
  */
 #include "ui_internal.h"
 
@@ -14,15 +14,15 @@
 #define CARD_W      920
 #define CURVE_Y     105
 #define CURVE_H     220
-#define PLOT_L      80          /* unutar kartice */
+#define PLOT_L      80          /* inside the card */
 #define PLOT_R      (CARD_W - 35)
 #define PLOT_T      42
 #define PLOT_B      (CURVE_H - 42)
-#define PLOT_DB     12.0f       /* opseg prikaza +-12 dB */
+#define PLOT_DB     12.0f       /* displayed range +-12 dB */
 #define N_PTS       72
 #define F_MIN       20.0f
 #define F_MAX       20000.0f
-#define BASS_FC     150.0f      /* pretpostavka za prikaz */
+#define BASS_FC     150.0f      /* assumption, for display only */
 #define TREBLE_FC   4000.0f
 
 typedef enum { CTL_BASS, CTL_TREBLE, CTL_BALANCE, CTL_COUNT } ctl_t;
@@ -37,7 +37,7 @@ static struct {
     lv_obj_t * bal_r;
 } s;
 
-/* ================================================================ racun */
+/* ================================================================ math */
 
 static float freq_to_x(float f)
 {
@@ -66,7 +66,7 @@ static void update_curve(void)
     lv_line_set_points(s.curve, s.pts, N_PTS);
 }
 
-/* ================================================================ dogadjaji */
+/* ================================================================ events */
 
 static void slider_cb(lv_event_t * e)
 {
@@ -102,7 +102,7 @@ static void theme_cb(lv_event_t * e)
     ui_theme_picker_open(s.scr);
 }
 
-/* ================================================================ izrada */
+/* ================================================================ construction */
 
 static lv_obj_t * card(lv_obj_t * parent, int32_t x, int32_t y, int32_t w, int32_t h)
 {
@@ -139,7 +139,7 @@ static void create_curve_card(lv_obj_t * scr)
     lv_obj_t * sim = ui_label(c, &ui_font_inter_16, UI_C_TEXT_3, "približan prikaz · simulirano stanje");
     lv_obj_align(sim, LV_ALIGN_TOP_RIGHT, -25, 15);
 
-    /* mreza: 0 dB, +-10 dB i dekade */
+    /* grid: 0 dB, +-10 dB and decades */
     static lv_point_precise_t grid[5][2];
     const float dbs[] = { 0, 10, -10 };
     for(int i = 0; i < 3; i++) {
@@ -204,7 +204,7 @@ static void create_control(lv_obj_t * scr, ctl_t ctl, int32_t x, const char * na
     lv_obj_set_style_pad_all(sl, 11, LV_PART_KNOB);
     lv_obj_add_event_cb(sl, slider_cb, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)ctl);
 
-    /* oznaka sredine (0) */
+    /* center mark (0) */
     lv_obj_t * mid = lv_obj_create(c);
     ui_obj_reset(mid);
     lv_obj_set_size(mid, 2, 15);
@@ -264,7 +264,7 @@ void ui_settings_refresh(void)
         lv_label_set_text(s.value[i], buf);
         lv_obj_set_style_text_color(s.value[i], UI_COL(vals[i] ? UI_C_ACCENT : UI_C_TEXT), 0);
     }
-    /* strana balansa koja je glasnija je istaknuta */
+    /* the louder balance side is highlighted */
     lv_obj_set_style_text_color(s.bal_l, UI_COL(st->balance < 0 ? UI_C_ACCENT : UI_C_TEXT_3), 0);
     lv_obj_set_style_text_color(s.bal_r, UI_COL(st->balance > 0 ? UI_C_ACCENT : UI_C_TEXT_3), 0);
     update_curve();

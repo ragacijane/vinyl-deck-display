@@ -7,7 +7,7 @@
 #include <math.h>
 
 static constexpr uint32_t MAGIC = 0x6A7D0001;
-static constexpr uint32_t STABLE_MS = 60 * 1000;        /* toliko rada ponistava brojac padova */
+static constexpr uint32_t STABLE_MS = 60 * 1000;        /* running this long clears the crash counter */
 static constexpr uint32_t MAX_CRASHES = 3;
 static constexpr uint64_t COOL_US = 120ULL * 1000 * 1000;
 
@@ -47,8 +47,8 @@ void guard_begin(void)
         s_sensor = nullptr;
     }
     measure();
-    if(s_temp >= GUARD_WARM_C) guard_cool_down();       /* jos je vruce: ne pali ekran */
-    /* pada iznova i iznova: probaj redje umesto da se vrti bez prestanka */
+    if(s_temp >= GUARD_WARM_C) guard_cool_down();       /* still hot: do not start the screen */
+    /* crashing over and over: retry less often instead of looping nonstop */
     if(s_crashes >= MAX_CRASHES) delay(30 * 1000);
 }
 
@@ -63,9 +63,9 @@ void guard_feed(void)
 guard_state_t guard_check(void)
 {
     measure();
-    if(isnan(s_temp)) return s_state = GUARD_OK;        /* bez senzora: radi, ali bez zastite */
+    if(isnan(s_temp)) return s_state = GUARD_OK;        /* no sensor: runs, but without protection */
     s_hot_reads = s_temp >= GUARD_HOT_C ? s_hot_reads + 1 : 0;
-    if(s_hot_reads >= 2) s_state = GUARD_HOT;           /* dva puta zaredom, ne jedan trzaj */
+    if(s_hot_reads >= 2) s_state = GUARD_HOT;           /* twice in a row, not a single spike */
     else if(s_temp >= GUARD_WARM_C) s_state = GUARD_WARM;
     else if(s_temp <= GUARD_COOL_C) s_state = GUARD_OK;
     return s_state;

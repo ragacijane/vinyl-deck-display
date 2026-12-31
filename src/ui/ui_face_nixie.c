@@ -1,4 +1,4 @@
-/** ui_face_nixie.c - tema "Lampas": jacina na tri Nixie cevi. */
+/** ui_face_nixie.c - "Lampaš" theme: volume on three Nixie tubes. */
 #include "ui_face.h"
 
 #define DIGITS(X) X(0) X(1) X(2) X(3) X(4) X(5) X(6) X(7) X(8) X(9)
@@ -14,7 +14,7 @@ static const lv_image_dsc_t * const s_glow[] = { DIGITS(GLOW) };
 #define TUBE_W  180
 #define TUBE_H  310
 #define TUBE_Y  86
-#define TUBE_X(i) (UI_W / 2 - TUBE_W / 2 + ((i) - 1) * 216)   /* 216 = 4 * 54: isti dithering u sve tri cevi */
+#define TUBE_X(i) (UI_W / 2 - TUBE_W / 2 + ((i) - 1) * 216)   /* 216 = 4 * 54: same dithering in all three tubes */
 #define IMG_X(i)  (TUBE_X(i) + (TUBE_W - IMG_W) / 2)
 #define IMG_Y     (TUBE_Y + 45)
 
@@ -29,14 +29,14 @@ static void paint(void)
     if(!px) return;
     for(int32_t y = 0; y < UI_H; y++) {
         for(int32_t x = 0; x < UI_W; x++) {
-            /* odsjaj cevi na tamnom kucistu */
+            /* tube glow on the dark case */
             int32_t dx = LV_MAX(LV_ABS(x - UI_W / 2) - 216, 0), dy = y - (TUBE_Y + TUBE_H / 2);
             int32_t amb = LV_MAX(0, 30 - (dx * dx + dy * dy * 2) / 1600);
             int32_t c[3] = { 13 + amb, 11 + amb * 36 / 100, 12 + amb * 10 / 100 };
             for(int i = 0; i < 3; i++) {
                 int32_t tx = x - TUBE_X(i), ty = y - TUBE_Y;
                 if(tx < 0 || tx >= TUBE_W || ty < 0 || ty >= TUBE_H) continue;
-                /* zaobljen vrh cevi */
+                /* rounded tube top */
                 const int32_t R = TUBE_W / 2;
                 int32_t cx = tx - R, cy = ty - R;
                 int32_t in = LV_MIN(tx, TUBE_W - 1 - tx);
@@ -50,11 +50,11 @@ static void paint(void)
                 c[0] = 27 + g;
                 c[1] = 19 + g * 34 / 100;
                 c[2] = 17 + g * 8 / 100;
-                if(in < 3) { c[0] += 58; c[1] += 46; c[2] += 42; }              /* ivica stakla */
-                else if(tx > 16 && tx < 24 && ty > 70 && ty < TUBE_H - 50) {    /* odsjaj */
+                if(in < 3) { c[0] += 58; c[1] += 46; c[2] += 42; }              /* glass edge */
+                else if(tx > 16 && tx < 24 && ty > 70 && ty < TUBE_H - 50) {    /* highlight */
                     c[0] += 30; c[1] += 27; c[2] += 26;
                 }
-                else if(ty > 40 && (tx % 9 == 0 || ty % 9 == 0) && in > 24) {   /* mrezica */
+                else if(ty > 40 && (tx % 9 == 0 || ty % 9 == 0) && in > 24) {   /* mesh */
                     c[0] -= c[0] / 5; c[1] -= c[1] / 5; c[2] -= c[2] / 5;
                 }
                 if(ty > TUBE_H - 26) { c[0] = 46 - (ty % 7) * 3; c[1] = 36 - (ty % 7) * 3; c[2] = 28 - (ty % 7) * 3; }
@@ -64,8 +64,8 @@ static void paint(void)
     }
 }
 
-/* Cifre se jednom spoje sa pozadinom cevi (sjaj + nit), pa je promena jacine
- * obicno kopiranje umesto mesanja dva providna sloja u svakom kadru. */
+/* The digits are blended once with the tube backdrop (glow + filament), so a volume
+ * change is a plain copy instead of blending two transparent layers every frame. */
 static lv_image_dsc_t s_cell[10];
 
 static void render_cells(void)
@@ -74,7 +74,7 @@ static void render_cells(void)
     const uint16_t * bg = ui_backdrop_px();
     if(!bg) return;
     if(!buf) buf = lv_malloc(10 * IMG_W * IMG_H * 2);
-    if(!buf) { LV_LOG_WARN("nema memorije za cifre"); return; }
+    if(!buf) { LV_LOG_WARN("no memory for the digits"); return; }
     static const int32_t glow[3] = { 0xFF, 0x5A, 0x14 }, core[3] = { 0xFF, 0xC2, 0x7A };
     for(int k = 0; k < 10; k++) {
         uint16_t * out = buf + k * IMG_W * IMG_H;
@@ -82,7 +82,7 @@ static void render_cells(void)
             for(int32_t x = 0; x < IMG_W; x++) {
                 uint16_t b = bg[(IMG_Y + y) * UI_W + IMG_X(0) + x];
                 int32_t ag = s_glow[k]->data[y * IMG_W + x], ac = s_core[k]->data[y * IMG_W + x];
-                /* niski bitovi ostaju 0, pa ui_px gde nema svetla vraca istu boju */
+                /* low bits stay 0, so where there is no light ui_px returns the same color */
                 int32_t c[3] = { (b >> 11) << 3, ((b >> 5) & 0x3F) << 2, (b & 0x1F) << 3 };
                 for(int i = 0; i < 3; i++) {
                     c[i] += (glow[i] - c[i]) * ag / 255;
@@ -129,13 +129,12 @@ static lv_obj_t * create(void)
     ui_act_settings(g);
 
     n.slider = ui_face_slider(scr, 72, 478, UI_W - 144, 0x33231C, 0xE8701E, 0xFFC27A);
-    /* cetiri ista dugmeta od ivice do ivice */
-#define BTN_X(i) (52 + (i) * (218 + 16))
-    ui_act_step(ui_face_button(scr, &dark, BTN_X(0), 514, 218, 64, "\xE2\x88\x92", &ui_font_inter_40_light), -1);
-    ui_act_step(ui_face_button(scr, &dark, BTN_X(1), 514, 218, 64, "+", &ui_font_inter_40_light), 1);
-    n.mute = ui_face_button(scr, &dark, BTN_X(2), 514, 218, 64, "Mute", f);
+    ui_act_step(ui_face_button(scr, &dark, 52, 514, 150, 64, "\xE2\x88\x92", &ui_font_inter_40_light), -1);
+    ui_act_step(ui_face_button(scr, &dark, 214, 514, 150, 64, "+", &ui_font_inter_40_light), 1);
+    n.mute = ui_face_button(scr, &dark, 437, 514, 150, 64, "Mute", f);
     ui_act_mute(n.mute);
-    ui_act_sources(ui_face_button(scr, &dark, BTN_X(3), 514, 218, 64, "Izvor", f));
+    ui_act_sources(ui_face_button(scr, &dark, 660, 514, 150, 64, "Izvor", f));
+    ui_act_records(ui_face_button(scr, &dark, 822, 514, 150, 64, "Ploča", f));
     return scr;
 }
 
@@ -160,7 +159,7 @@ static void refresh(uint32_t what)
             lv_obj_set_style_image_opa(n.digit[i], st->muted ? LV_OPA_30 : LV_OPA_COVER, 0);
         }
     }
-    if(what & UI_REFRESH_SOURCE) {
+    if(what & (UI_REFRESH_SOURCE | UI_REFRESH_RECORD)) {
         lv_label_set_text(n.source, ui_source_name());
         lv_label_set_text_fmt(n.title, "%s  ·  %s", ui_now_title(), ui_now_artist());
     }

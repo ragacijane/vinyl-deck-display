@@ -11,16 +11,16 @@
 #include <string.h>
 #include "esp32s3/rom/cache.h"
 
-/* sve sto prekid koristi mora biti u internom RAM-u (nije const, nije u flash-u) */
+/* everything the interrupt uses must be in internal RAM (not const, not in flash) */
 static int s_pixels;
 static uint16_t * s_image[2];
 static uint8_t * s_bounce[2];
-static uint16_t * volatile s_next;              /* zeljena slika */
-static uint16_t * volatile s_reading;           /* slika koju ekran cita */
+static uint16_t * volatile s_next;              /* wanted picture */
+static uint16_t * volatile s_reading;           /* picture the screen is reading */
 static volatile uint32_t s_corrections;
 static volatile uint32_t s_skipped;
-static volatile uint32_t s_busy;                /* taktovi provedeni u punjenju */
-static volatile uint32_t s_worst;               /* najduze pojedinacno punjenje, u taktovima */
+static volatile uint32_t s_busy;                /* clocks spent filling */
+static volatile uint32_t s_worst;               /* longest single fill, in clocks */
 static TaskHandle_t volatile s_waiter;
 
 IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int len, void *)
@@ -28,15 +28,15 @@ IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int 
     const uint32_t t0 = esp_cpu_get_cycle_count();
     BaseType_t yield = pdFALSE;
     const int px = len / 2;
-    const int slot = (pos / px) & 1;            /* slanje svakog kadra krece od bafera 0 */
+    const int slot = (pos / px) & 1;            /* every frame starts from buffer 0 */
 
-    /* prva dva poziva dolaze pri pokretanju ekrana, redom za bafer 0 i 1 */
+    /* the first two calls come at screen start, for buffers 0 and 1 in that order */
     if(!s_bounce[slot]) s_bounce[slot] = static_cast<uint8_t *>(offered);
     else if(s_bounce[slot] != offered) s_corrections = s_corrections + 1;
 
-    /* Upis u flash (npr. WiFi) na tren gasi kes, a slika je iza njega: citanje
-     * bi srusilo program. Ekran tada zadrzi zatecene redove. Vazi samo za upise
-     * pokrenute sa jezgra 1 (vidi pravilo u main.cpp). */
+    /* A flash write (e.g. WiFi) briefly turns off the cache the picture is behind:
+     * reading would crash. The screen then keeps the rows it has. Only covers writes
+     * started from core 1 (see the rule in main.cpp). */
     if(!spi_flash_cache_enabled()) {
         s_skipped = s_skipped + 1;
         return false;
@@ -108,7 +108,7 @@ void scanout_wait(void)
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50));
 }
 
-/* ---------------------------------------------------------------- veza sa drajverom */
+/* ---------------------------------------------------------------- driver hook */
 extern "C" {
 esp_err_t __real_esp_lcd_new_rgb_panel(const esp_lcd_rgb_panel_config_t *, esp_lcd_panel_handle_t *);
 esp_err_t __real_esp_lcd_rgb_panel_register_event_callbacks(esp_lcd_panel_handle_t,
@@ -127,7 +127,7 @@ esp_err_t __wrap_esp_lcd_new_rgb_panel(const esp_lcd_rgb_panel_config_t * config
     return __real_esp_lcd_rgb_panel_register_event_callbacks(*panel, &cb, nullptr);
 }
 
-/* biblioteka bi ovde obrisala nase punjenje, a njen signal nam ne treba */
+/* the library would remove our fill here, and we do not need its signal */
 esp_err_t __wrap_esp_lcd_rgb_panel_register_event_callbacks(esp_lcd_panel_handle_t,
                                                             const esp_lcd_rgb_panel_event_callbacks_t *, void *)
 {

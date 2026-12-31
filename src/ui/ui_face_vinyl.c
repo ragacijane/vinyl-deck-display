@@ -1,11 +1,11 @@
 /**
- * ui_face_vinyl.c - tema "Vinyl": omot + vinil, podaci o ploci, izvor, jacina, mute
+ * ui_face_vinyl.c - "Vinyl" theme: cover + vinyl, record info, source, volume, mute
  *
- * Raspored (1024 x 600):
- *   gore levo   izvor (Phono)              gore desno  sazetak tona + podesavanja
- *   levo        omot 375x375, vinil izviruje iz omota
- *   desno gore  nadnaslov, naziv albuma, izvodjac, meta podaci
- *   desno dole  analogna skala + luk jacine, -, +, mute
+ * Layout (1024 x 600):
+ *   top left     source (Phono)            top right     tone summary + settings
+ *   left         375x375 cover, vinyl sticking out, record picker button
+ *   upper right  overline, album title, artist, metadata
+ *   lower right  analog scale + volume arc, -, +, mute
  */
 #include "ui_face.h"
 
@@ -15,9 +15,9 @@
 LV_IMAGE_DECLARE(img_vinyl);
 
 #define COVER_X        57
-#define COVER_Y        125
+#define COVER_Y        115
 #define COVER_SIZE     375
-#define VINYL_OUT      108      /* koliko vinil izviruje iz omota */
+#define VINYL_OUT      108      /* how far the vinyl sticks out of the cover */
 #define COL_X          577
 #define COL_W          395
 #define VOL_BOX        245
@@ -31,6 +31,8 @@ static struct {
     lv_obj_t * vinyl;
     lv_obj_t * cover;
     lv_obj_t * bt_panel;
+    lv_obj_t * btn_record;
+    lv_obj_t * record_hint;
 
     lv_obj_t * src_chip;
     lv_obj_t * src_dot;
@@ -53,13 +55,13 @@ static struct {
     lv_obj_t * mute_text;
 } m;
 
-/* ================================================================ dogadjaji */
+/* ================================================================ events */
 
 static void set_volume(int32_t v)
 {
     amp_hal_set_volume(v);
-    /* Pomeranje jacine NE ukida mute automatski - to je odluka za hardver
-     * (vidi README: "Otvorena pitanja"). */
+    /* Changing the volume does NOT unmute automatically. That is a hardware
+     * decision (see README, "To decide with the hardware"). */
     ui_notify(UI_REFRESH_VOLUME);
 }
 
@@ -87,13 +89,19 @@ static void open_settings_cb(lv_event_t * e)
     ui_show_settings();
 }
 
+static void open_records_cb(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    if(amp_hal_get_state()->source == AMP_SOURCE_PHONO) ui_record_picker_open(m.scr);
+}
+
 static void open_sources_cb(lv_event_t * e)
 {
     LV_UNUSED(e);
     ui_source_picker_open(m.scr);
 }
 
-/* ================================================================ pozadina */
+/* ================================================================ backdrop */
 
 #define GLOW_X      (COVER_X + COVER_SIZE / 2 + 50)
 #define GLOW_Y      (COVER_Y + COVER_SIZE / 2)
@@ -102,7 +110,7 @@ static void open_sources_cb(lv_event_t * e)
 #define SHADOW_W    50
 #define SHADOW_Y    18
 
-/* Udeo senke (0..256) duz jedne ose, za pravougaonik [from, from + COVER_SIZE). */
+/* Shadow share (0..256) along one axis, for the rectangle [from, from + COVER_SIZE). */
 static int32_t shadow_1d(int32_t p, int32_t from)
 {
     int32_t in = LV_MIN(p - from, from + COVER_SIZE - 1 - p) + SHADOW_W / 2;
@@ -110,19 +118,19 @@ static int32_t shadow_1d(int32_t p, int32_t from)
     return in * in * (3 * SHADOW_W - 2 * in) * 256 / (SHADOW_W * SHADOW_W * SHADOW_W);
 }
 
-/* Na ESP32 bi se uvecan, providan sjaj i senka preracunavali pri svakom
- * pomeranju jacine. Zato se jednom upisu u pozadinu, a posle se samo kopiraju. */
+/* On the ESP32 the scaled transparent glow and the shadow would be recomputed on
+ * every volume change, so they are painted into the backdrop once and then copied. */
 static uint32_t s_drawn_accent;
-static int      s_drawn_shadow = -1;    /* -1 = pozadinu je popunila druga tema */
+static int      s_drawn_shadow = -1;    /* -1 = another theme painted the backdrop */
 
 static void backdrop_render(uint32_t accent, bool with_shadow)
 {
-    static uint8_t * glow;      /* sjaj ne zavisi od boje, racuna se jednom */
+    static uint8_t * glow;      /* the glow does not depend on color, computed once */
     uint16_t * px = ui_backdrop_px();
     if(!px || (s_drawn_accent == accent && s_drawn_shadow == (int)with_shadow)) return;
     if(!glow) {
         glow = lv_malloc(UI_W * UI_H);
-        if(!glow) return;       /* bez memorije: ostaje jednobojna pozadina */
+        if(!glow) return;       /* out of memory: keep the plain background */
         for(int32_t y = 0; y < UI_H; y++) {
             for(int32_t x = 0; x < UI_W; x++) {
                 float dx = x - GLOW_X, dy = y - GLOW_Y;
@@ -137,7 +145,7 @@ static void backdrop_render(uint32_t accent, bool with_shadow)
         int32_t sy = with_shadow ? shadow_1d(y, COVER_Y + SHADOW_Y) : 0;
         for(int32_t x = 0; x < UI_W; x++) {
             int32_t g = glow[y * UI_W + x];
-            int32_t keep = 512 - (sy ? sy * shadow_1d(x, COVER_X) / 256 : 0);   /* senka do 50% */
+            int32_t keep = 512 - (sy ? sy * shadow_1d(x, COVER_X) / 256 : 0);   /* shadow up to 50% */
             int32_t c[3];
             for(int i = 0; i < 3; i++) c[i] = (bg[i] * 255 + (ac[i] - bg[i]) * g) / 255 * keep / 512;
             px[y * UI_W + x] = ui_px(x, y, c[0], c[1], c[2]);
@@ -148,15 +156,16 @@ static void backdrop_render(uint32_t accent, bool with_shadow)
     ui_backdrop_commit(m.backdrop);
 }
 
-/* ================================================================ izrada */
+/* ================================================================ construction */
 
 static void create_hero(lv_obj_t * scr)
 {
-    /* pozadina sa sjajem u boji ploce i senkom omota, unapred izracunata */
+    /* precomputed backdrop with the glow in the record's color and the cover shadow */
     m.backdrop = ui_backdrop_create(scr);
     s_drawn_shadow = -1;
 
-    /* vinil: crta se samo deo koji viri iz omota (roditelj isece ostatak) */
+    /* vinyl: only the part outside the cover is drawn (the parent clips the rest),
+     * so a redraw touches a quarter of the area */
     lv_obj_t * slot = lv_obj_create(scr);
     ui_obj_reset(slot);
     lv_obj_remove_flag(slot, LV_OBJ_FLAG_CLICKABLE);
@@ -166,12 +175,14 @@ static void create_hero(lv_obj_t * scr)
     lv_image_set_src(m.vinyl, &img_vinyl);
     lv_obj_set_pos(m.vinyl, VINYL_OUT - COVER_SIZE, 0);
 
-    /* omot */
+    /* cover */
     m.cover = lv_image_create(scr);
     lv_obj_set_pos(m.cover, COVER_X, COVER_Y);
     lv_obj_set_size(m.cover, COVER_SIZE, COVER_SIZE);
+    lv_obj_add_flag(m.cover, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(m.cover, open_records_cb, LV_EVENT_CLICKED, NULL);
 
-    /* panel koji zamenjuje omot kad je izabran Bluetooth (demo) */
+    /* panel shown instead of the cover when Bluetooth (demo) is selected */
     m.bt_panel = lv_obj_create(scr);
     ui_obj_reset(m.bt_panel);
     lv_obj_set_pos(m.bt_panel, COVER_X, COVER_Y);
@@ -184,7 +195,7 @@ static void create_hero(lv_obj_t * scr)
     lv_obj_set_style_border_color(m.bt_panel, UI_COL(0x2C3B55), 0);
     lv_obj_set_style_border_width(m.bt_panel, 1, 0);
 
-    /* Bluetooth runa nacrtana linijama */
+    /* Bluetooth rune drawn with lines */
     static const lv_point_precise_t rune[] = {
         {0, 38}, {76, 114}, {38, 152}, {38, 0}, {76, 38}, {0, 114}
     };
@@ -198,11 +209,19 @@ static void create_hero(lv_obj_t * scr)
     lv_obj_t * btl = ui_label(m.bt_panel, &ui_font_inter_16, UI_C_TEXT_3, "Nema omota za ovaj izvor");
     lv_obj_align(btl, LV_ALIGN_BOTTOM_MID, 0, -35);
 
+    /* record picker button under the cover */
+    m.btn_record = ui_pill_button(scr, LV_SYMBOL_LIST, "Promeni ploču");
+    lv_obj_set_pos(m.btn_record, COVER_X, COVER_Y + COVER_SIZE + 28);
+    lv_obj_add_event_cb(m.btn_record, open_records_cb, LV_EVENT_CLICKED, NULL);
+
+    m.record_hint = ui_label(scr, &ui_font_inter_16, UI_C_TEXT_3, "Ručni izbor ploče\n(simulacija)");
+    lv_obj_set_style_text_line_space(m.record_hint, 2, 0);
+    lv_obj_align_to(m.record_hint, m.btn_record, LV_ALIGN_OUT_RIGHT_MID, 20, 0);
 }
 
 static void create_top_bar(lv_obj_t * scr)
 {
-    /* izvor */
+    /* source */
     m.src_chip = lv_button_create(scr);
     lv_obj_remove_style_all(m.src_chip);
     lv_obj_set_pos(m.src_chip, COVER_X - 5, 28);
@@ -230,7 +249,7 @@ static void create_top_bar(lv_obj_t * scr)
     m.src_tag = ui_demo_tag(m.src_chip);
     ui_icon(m.src_chip, LV_SYMBOL_DOWN, &lv_font_montserrat_18, UI_C_TEXT_3);
 
-    /* podesavanja - diskretno */
+    /* settings, discreet */
     lv_obj_t * gear = lv_button_create(scr);
     lv_obj_remove_style_all(gear);
     lv_obj_set_size(gear, 60, 60);
@@ -242,7 +261,7 @@ static void create_top_bar(lv_obj_t * scr)
     lv_obj_center(gi);
     lv_obj_add_event_cb(gear, open_settings_cb, LV_EVENT_CLICKED, NULL);
 
-    /* sazetak tona - klik vodi u podesavanja */
+    /* tone summary, a tap opens the settings */
     m.tone_summary = ui_label(scr, &ui_font_inter_16, UI_C_TEXT_3, "");
     lv_obj_set_style_text_letter_space(m.tone_summary, 1, 0);
     lv_obj_align(m.tone_summary, LV_ALIGN_TOP_RIGHT, -107, 46);
@@ -283,7 +302,7 @@ static void create_volume(lv_obj_t * scr)
     lv_obj_set_pos(box, VOL_X, VOL_Y);
     lv_obj_set_size(box, VOL_BOX, VOL_BOX);
 
-    /* analogna skala (podeoci) oko luka */
+    /* analog scale (ticks) around the arc */
     lv_obj_t * scale = lv_scale_create(box);
     lv_obj_set_size(scale, VOL_BOX, VOL_BOX);
     lv_obj_center(scale);
@@ -305,7 +324,7 @@ static void create_volume(lv_obj_t * scr)
     lv_obj_set_style_line_color(scale, UI_COL(0x7A6553), LV_PART_INDICATOR);
     lv_obj_remove_flag(scale, LV_OBJ_FLAG_CLICKABLE);
 
-    /* luk jacine */
+    /* volume arc */
     m.arc = lv_arc_create(box);
     lv_obj_set_size(m.arc, ARC_SIZE, ARC_SIZE);
     lv_obj_center(m.arc);
@@ -329,7 +348,7 @@ static void create_volume(lv_obj_t * scr)
     /* -, +, mute */
     const int32_t bx = VOL_X + VOL_BOX + 22;
     const int32_t cy = VOL_Y + VOL_BOX / 2;
-    const int32_t bw = 1024 - 52 - bx;           /* do desne margine */
+    const int32_t bw = 1024 - 52 - bx;           /* up to the right margin */
     const int32_t sb = (bw - 12) / 2;
 
     lv_obj_t * minus = ui_round_button(scr, sb, "\xE2\x88\x92", &ui_font_inter_40_light);
@@ -364,9 +383,9 @@ static lv_obj_t * create(void)
     return m.scr;
 }
 
-/* ================================================================ osvezavanje */
+/* ================================================================ refresh */
 
-static void refresh_source(void)
+static void refresh_source_and_record(void)
 {
     const amp_state_t * st = amp_hal_get_state();
     bool phono = st->source == AMP_SOURCE_PHONO;
@@ -379,10 +398,12 @@ static void refresh_source(void)
 
     ui_set_hidden(m.cover, !phono);
     ui_set_hidden(m.vinyl, !phono);
+    ui_set_hidden(m.btn_record, !phono);
+    ui_set_hidden(m.record_hint, !phono);
     ui_set_hidden(m.bt_panel, phono);
 
     if(phono) {
-        const record_t * r = records_current();
+        const record_t * r = records_selected();
         lv_image_set_src(m.cover, r->cover);
         backdrop_render(r->accent, true);
         lv_obj_set_style_text_color(m.overline, UI_COL(UI_C_ACCENT), 0);
@@ -438,7 +459,7 @@ static void refresh_tone(void)
 
 static void refresh(uint32_t what)
 {
-    if(what & UI_REFRESH_SOURCE) refresh_source();
+    if(what & (UI_REFRESH_SOURCE | UI_REFRESH_RECORD)) refresh_source_and_record();
     if(what & UI_REFRESH_VOLUME) refresh_volume();
     if(what & UI_REFRESH_MUTE) refresh_mute();
     if(what & UI_REFRESH_TONE) refresh_tone();

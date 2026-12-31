@@ -1,9 +1,9 @@
 /**
- * frame_pair.h - dve slike u PSRAM-u: jedna se prikazuje, druga se dopunjava
+ * frame_pair.h - two pictures in PSRAM: one is shown, the other is updated
  *
- * Gotovi delovi iz LVGL-a idu u skrivenu sliku, a ekran prelazi na nju tek kad
- * je cela gotova. Posle zamene u staru sliku se prepisu samo delovi koji su se
- * poslednji put promenili.
+ * Finished parts from LVGL go to the hidden picture, and the screen switches to it
+ * only when it is complete. After the swap, only the parts that changed last are
+ * copied to the old picture.
  */
 #pragma once
 #include <stdint.h>
@@ -18,7 +18,7 @@ public:
         _w = width;
     }
 
-    /* izmedju dva kadra, kad ekran vise ne cita staru sliku */
+    /* between two frames, once the screen no longer reads the old picture */
     void sync(void)
     {
         for(int i = 0; i < _count; i++) {
@@ -38,7 +38,7 @@ public:
         remember({ x1, y1, x2, y2 });
     }
 
-    /* zameni slike; vraca onu koju ekran treba da prikaze */
+    /* swap the pictures; returns the one the screen should show */
     uint16_t * swap(void)
     {
         uint16_t * done = _back;
@@ -55,10 +55,10 @@ private:
     {
         if(_count > 0) {
             Rect & p = _dirty[_count - 1];
-            if(p.x1 == r.x1 && p.x2 == r.x2 && p.y2 + 1 == r.y1) { p.y2 = r.y2; return; }   /* nastavak */
+            if(p.x1 == r.x1 && p.x2 == r.x2 && p.y2 + 1 == r.y1) { p.y2 = r.y2; return; }   /* continuation */
         }
         if(_count < MAX) { _dirty[_count++] = r; return; }
-        Rect & p = _dirty[MAX - 1];     /* nema mesta: prosiri poslednji */
+        Rect & p = _dirty[MAX - 1];     /* no room: grow the last one */
         if(r.x1 < p.x1) p.x1 = r.x1;
         if(r.y1 < p.y1) p.y1 = r.y1;
         if(r.x2 > p.x2) p.x2 = r.x2;

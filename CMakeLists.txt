@@ -3,7 +3,7 @@ project(hifi_amp_ui C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)   # za IntelliSense u VS Code-u
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)   # for IntelliSense in VS Code
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -12,9 +12,9 @@ endif()
 find_package(SDL2 REQUIRED)
 
 # ---------------------------------------------------------------- LVGL
-# Podrazumevano se LVGL v9.2.2 preuzima pri prvom konfigurisanju (potreban git).
-# Za offline build: -DLVGL_DIR=/putanja/do/lvgl (klon taga v9.2.2).
-set(LVGL_DIR "" CACHE PATH "Lokalni LVGL izvor (opciono)")
+# By default LVGL v9.2.2 is downloaded on the first configure (needs git).
+# For an offline build: -DLVGL_DIR=/path/to/lvgl (a clone of tag v9.2.2).
+set(LVGL_DIR "" CACHE PATH "Local LVGL source (optional)")
 set(LV_CONF_PATH "${CMAKE_CURRENT_SOURCE_DIR}/config/lv_conf.h" CACHE STRING "" FORCE)
 set(LV_CONF_BUILD_DISABLE_EXAMPLES ON CACHE BOOL "" FORCE)
 set(LV_CONF_BUILD_DISABLE_DEMOS ON CACHE BOOL "" FORCE)
@@ -31,7 +31,7 @@ else()
     FetchContent_MakeAvailable(lvgl)
 endif()
 
-# LVGL-ov SDL drajver se kompajlira unutar biblioteke, pa joj trebaju SDL zaglavlja
+# LVGL compiles its SDL driver inside the library, so it needs the SDL headers
 if(TARGET SDL2::SDL2)
     target_link_libraries(lvgl PUBLIC SDL2::SDL2)
 else()
@@ -39,13 +39,13 @@ else()
     target_link_libraries(lvgl PUBLIC ${SDL2_LIBRARIES})
 endif()
 
-# ---------------------------------------------------------------- aplikacija
+# ---------------------------------------------------------------- application
 file(GLOB APP_SOURCES CONFIGURE_DEPENDS
     src/*.c src/ui/*.c src/app/*.c
     assets/fonts/*.c assets/images/*.c)
 
-# Hardverska apstrakcija: za simulator se linkuje simulirana implementacija.
-# Na ESP32 umesto nje ide npr. src/hal/amp_hal_esp32.c.
+# Hardware abstraction: the simulator links the simulated implementation.
+# For real hardware replace it with e.g. src/hal/amp_hal_esp32.c.
 list(APPEND APP_SOURCES src/hal/amp_hal_sim.c)
 
 add_executable(hifi_sim ${APP_SOURCES})

@@ -1,7 +1,7 @@
-/** ui_face.c - zajednicki delovi tema (vidi ui_face.h) */
+/** ui_face.c - parts shared by the themes (see ui_face.h) */
 #include "ui_face.h"
 
-/* ================================================================ pozadina */
+/* ================================================================ backdrop */
 
 static uint16_t * s_px;
 static lv_image_dsc_t s_dsc;
@@ -10,7 +10,7 @@ uint16_t * ui_backdrop_px(void)
 {
     if(!s_px) {
         s_px = lv_malloc(UI_W * UI_H * 2);
-        if(!s_px) LV_LOG_WARN("nema memorije za pozadinu");
+        if(!s_px) LV_LOG_WARN("no memory for the backdrop");
     }
     return s_px;
 }
@@ -37,7 +37,7 @@ void ui_backdrop_commit(lv_obj_t * img)
     lv_obj_invalidate(img);
 }
 
-/* ================================================================ radnje */
+/* ================================================================ actions */
 
 static void set_volume(int32_t v)
 {
@@ -61,6 +61,12 @@ static void mute_cb(lv_event_t * e)
 static void sources_cb(lv_event_t * e)  { LV_UNUSED(e); ui_source_picker_open(lv_screen_active()); }
 static void settings_cb(lv_event_t * e) { LV_UNUSED(e); ui_show_settings(); }
 
+static void records_cb(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    if(amp_hal_get_state()->source == AMP_SOURCE_PHONO) ui_record_picker_open(lv_screen_active());
+}
+
 void ui_act_step(lv_obj_t * b, int32_t step)
 {
     lv_obj_add_event_cb(b, step_cb, LV_EVENT_CLICKED, (void *)(intptr_t)step);
@@ -68,9 +74,10 @@ void ui_act_step(lv_obj_t * b, int32_t step)
 }
 void ui_act_mute(lv_obj_t * b)     { lv_obj_add_event_cb(b, mute_cb, LV_EVENT_CLICKED, NULL); }
 void ui_act_sources(lv_obj_t * b)  { lv_obj_add_event_cb(b, sources_cb, LV_EVENT_CLICKED, NULL); }
+void ui_act_records(lv_obj_t * b)  { lv_obj_add_event_cb(b, records_cb, LV_EVENT_CLICKED, NULL); }
 void ui_act_settings(lv_obj_t * b) { lv_obj_add_event_cb(b, settings_cb, LV_EVENT_CLICKED, NULL); }
 
-/* ================================================================ kontrole */
+/* ================================================================ controls */
 
 lv_obj_t * ui_face_button(lv_obj_t * scr, const ui_btn_look_t * k, int32_t x, int32_t y,
                           int32_t w, int32_t h, const char * text, const lv_font_t * font)
@@ -93,6 +100,30 @@ lv_obj_t * ui_face_button(lv_obj_t * scr, const ui_btn_look_t * k, int32_t x, in
     lv_label_set_text(l, text);
     lv_obj_center(l);
     return b;
+}
+
+static void drag_cb(lv_event_t * e)
+{
+    lv_obj_t * o = lv_event_get_current_target(e);
+    lv_point_t p;
+    lv_area_t a;
+    lv_indev_get_point(lv_indev_active(), &p);
+    lv_obj_get_coords(o, &a);
+    int32_t w = lv_area_get_width(&a) - 1;
+    set_volume(LV_CLAMP(0, ((p.x - a.x1) * AMP_VOLUME_MAX + w / 2) / w, AMP_VOLUME_MAX));
+}
+
+lv_obj_t * ui_drag_area(lv_obj_t * scr, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    lv_obj_t * o = lv_obj_create(scr);
+    ui_obj_reset(o);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(o, 15);
+    lv_obj_add_event_cb(o, drag_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(o, drag_cb, LV_EVENT_PRESSING, NULL);
+    return o;
 }
 
 static void slider_cb(lv_event_t * e)
@@ -133,9 +164,17 @@ lv_obj_t * ui_plain_rect(lv_obj_t * parent, int32_t x, int32_t y, int32_t w, int
     return o;
 }
 
-/* ================================================================ stanje */
+/* ================================================================ state */
+
+void ui_level_lr(int32_t * l, int32_t * r)
+{
+    const amp_state_t * st = amp_hal_get_state();
+    int32_t v = st->muted ? 0 : st->volume;
+    *l = st->balance > 0 ? v * (AMP_BALANCE_MAX - st->balance) / AMP_BALANCE_MAX : v;
+    *r = st->balance < 0 ? v * (st->balance - AMP_BALANCE_MIN) / -AMP_BALANCE_MIN : v;
+}
 
 static bool phono(void)            { return amp_hal_get_state()->source == AMP_SOURCE_PHONO; }
 const char * ui_source_name(void)  { return phono() ? "PHONO" : "BLUETOOTH DEMO"; }
-const char * ui_now_title(void)    { return phono() ? records_current()->title : "Bluetooth"; }
-const char * ui_now_artist(void)   { return phono() ? records_current()->artist : "Simulirani izvor"; }
+const char * ui_now_title(void)    { return phono() ? records_selected()->title : "Bluetooth"; }
+const char * ui_now_artist(void)   { return phono() ? records_selected()->artist : "Simulirani izvor"; }

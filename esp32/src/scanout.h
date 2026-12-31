@@ -1,25 +1,25 @@
 /**
- * scanout.h - slanje slike iz PSRAM-a ekranu (umesto ugradjenog u IDF 5.4.1)
+ * scanout.h - feeds the picture from PSRAM to the screen (replaces the IDF 5.4.1 code)
  *
- * Ekran dobija sliku kroz dva mala bafera u internom RAM-u: dok se jedan salje,
- * drugi se puni. Drajver u Arduino-ESP32 3.2.0 (LCD_RGB_RESTART_IN_VSYNC) nikad
- * ne ponistava svoj brojac bafera. Ako se jednom izgubi neparan broj prekida,
- * do restarta puni bas onaj koji se upravo salje, pa se na pocetku svakog
- * dvadesetog reda vide ostaci stare slike (crtice uz levu ivicu, treperenje).
+ * The screen gets the picture through two small buffers in internal RAM: while one
+ * is sent, the other is filled. The driver in Arduino-ESP32 3.2.0
+ * (LCD_RGB_RESTART_IN_VSYNC) never resets its buffer counter. If an odd number of
+ * interrupts is ever lost, until a restart it fills the very buffer being sent, and
+ * leftovers show at the start of every 20th row (dashes at the left edge, flicker).
  *
- * Zato drajver radi bez svoje slike, a punjenje je ovde: pravi bafer se bira po
- * polozaju u slici, ne po brojacu. Vezuje se preko --wrap u platformio.ini.
+ * So the driver runs without its own picture and the filling is done here: the buffer
+ * is chosen by position in the picture, not by a counter. Hooked via --wrap in platformio.ini.
  */
 #pragma once
 #include <stdint.h>
 
-bool scanout_alloc(int width, int height);      /* dve slike; pre pokretanja ekrana */
-bool scanout_running(void);                     /* da li su baferi poznati */
-uint16_t * scanout_image(int i);                /* 0 = prva prikazana, 1 = skrivena */
-void scanout_show(uint16_t * image);            /* od sledeceg kadra */
-bool scanout_shown(void);                       /* da li je ekran presao na nju */
-void scanout_wait(void);                        /* dok ne predje */
-uint32_t scanout_corrections(void);             /* koliko puta je drajver ponudio pogresan bafer */
-uint32_t scanout_skipped(void);                 /* punjenja preskocena zbog upisa u flash */
-float scanout_load(void);                       /* % jezgra na punjenje, od proslog poziva */
-uint32_t scanout_worst_us(void);                /* najduze punjenje od proslog poziva */
+bool scanout_alloc(int width, int height);      /* two pictures; before the screen starts */
+bool scanout_running(void);                     /* are the buffers known */
+uint16_t * scanout_image(int i);                /* 0 = shown first, 1 = hidden */
+void scanout_show(uint16_t * image);            /* from the next frame */
+bool scanout_shown(void);                       /* has the screen switched to it */
+void scanout_wait(void);                        /* until it switches */
+uint32_t scanout_corrections(void);             /* how often the driver offered the wrong buffer */
+uint32_t scanout_skipped(void);                 /* fills skipped because of a flash write */
+float scanout_load(void);                       /* % of the core spent filling, since the last call */
+uint32_t scanout_worst_us(void);                /* longest fill since the last call */

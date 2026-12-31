@@ -1,16 +1,16 @@
 /**
- * amp_hal_sim.c - simulirana implementacija amp_hal.h
+ * amp_hal_sim.c - simulated implementation of amp_hal.h
  *
- * Nema nikakvog hardvera: stanje se cuva u memoriji, a svaka promena se
- * ispisuje u terminal ("[HAL-SIM] ...") da bi se video tok komandi koje ce
- * kasnije ici ka elektronici.
+ * No hardware at all: the state lives in memory and every change is printed
+ * ("[HAL-SIM] ..."), so you can see the commands that will later go to
+ * the electronics.
  */
 #include "amp_hal.h"
 #include "amp_hal_sim.h"
 
 #include <stdio.h>
 
-/* Na ploci ispis ide na USB serijski port (vidi esp32/src/main.cpp). */
+/* On the board the output goes to the USB serial port (see esp32/src/main.cpp). */
 #ifdef ARDUINO
 void hal_log_printf(const char * fmt, ...);
 #define printf hal_log_printf
@@ -40,7 +40,7 @@ static void notify(uint32_t changed)
 
 bool amp_hal_init(void)
 {
-    printf("[HAL-SIM] init: simulirano pojacalo (nema hardvera)\n");
+    printf("[HAL-SIM] init: simulated amplifier (no hardware)\n");
     return true;
 }
 
@@ -119,7 +119,7 @@ bool amp_hal_source_is_real(amp_source_t src)
     return src == AMP_SOURCE_PHONO;
 }
 
-/* ---------------------------------------------------------------- samo simulacija */
+/* ---------------------------------------------------------------- simulation only */
 
 void amp_hal_sim_knob(int32_t delta)
 {
