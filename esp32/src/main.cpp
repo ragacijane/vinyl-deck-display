@@ -11,6 +11,9 @@
 #include <Preferences.h>
 #include <esp_display_panel.hpp>
 #include <lvgl.h>
+#include <soc/gdma_channel.h>
+#include <soc/gdma_struct.h>
+#include <soc/lcd_cam_struct.h>
 #include <stdarg.h>
 
 extern "C" {
@@ -82,8 +85,37 @@ static void touch_cb(lv_indev_t * indev, lv_indev_data_t * data)
     data->point = last;
 }
 
+/* Dok traje upis u flash, kes je iskljucen, a prekidi ekrana kopiraju sliku iz
+ * PSRAM-a kroz taj kes, pa bi upis oborio program. Zato se ti prekidi zaustave;
+ * drajver posle toga sam pokrene prenos ispocetka na sledecem VSYNC-u.
+ * Zvati samo iz UI zadatka (prekidi ekrana su na istom jezgru). */
+class DisplayIrqPause {
+public:
+    DisplayIrqPause()
+    {
+        for(auto & ch : GDMA.channel) {
+            if(ch.out.peri_sel.sel == SOC_GDMA_TRIG_PERIPH_LCD0) m_dma = &ch.out.int_ena.val;
+        }
+        m_lcd_ena = LCD_CAM.lc_dma_int_ena.val;
+        LCD_CAM.lc_dma_int_ena.val = 0;
+        if(m_dma) {
+            m_dma_ena = *m_dma;
+            *m_dma = 0;
+        }
+    }
+    ~DisplayIrqPause()
+    {
+        if(m_dma) *m_dma = m_dma_ena;
+        LCD_CAM.lc_dma_int_ena.val = m_lcd_ena;
+    }
+private:
+    volatile uint32_t * m_dma = nullptr;
+    uint32_t m_dma_ena = 0, m_lcd_ena = 0;
+};
+
 static void save_theme(uint32_t theme)
 {
+    DisplayIrqPause pause;
     Preferences prefs;
     if(prefs.begin("deck", false)) {
         prefs.putUInt("theme", theme);
