@@ -4,6 +4,10 @@
 #include <esp_lcd_panel_rgb.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <esp_cpu.h>
+#include <esp_private/cache_utils.h>
+#include <esp_rom_sys.h>
+#include <esp_timer.h>
 #include <string.h>
 #include "esp32s3/rom/cache.h"
 
@@ -14,10 +18,13 @@ static uint8_t * s_bounce[2];
 static uint16_t * volatile s_next;              /* zeljena slika */
 static uint16_t * volatile s_reading;           /* slika koju ekran cita */
 static volatile uint32_t s_corrections;
+static volatile uint32_t s_skipped;
+static volatile uint32_t s_busy;                /* taktovi provedeni u punjenju */
 static TaskHandle_t volatile s_waiter;
 
 IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int len, void *)
 {
+    const uint32_t t0 = esp_cpu_get_cycle_count();
     BaseType_t yield = pdFALSE;
     const int px = len / 2;
     const int slot = (pos / px) & 1;            /* slanje svakog kadra krece od bafera 0 */
@@ -25,6 +32,13 @@ IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int 
     /* prva dva poziva dolaze pri pokretanju ekrana, redom za bafer 0 i 1 */
     if(!s_bounce[slot]) s_bounce[slot] = static_cast<uint8_t *>(offered);
     else if(s_bounce[slot] != offered) s_corrections = s_corrections + 1;
+
+    /* Upis u flash (npr. WiFi) na tren gasi kes, a slika je iza njega: citanje
+     * bi srusilo program. Ekran tada zadrzi zatecene redove. */
+    if(!spi_flash_cache_enabled()) {
+        s_skipped = s_skipped + 1;
+        return false;
+    }
 
     if(pos == 0 && s_reading != s_next) {
         s_reading = s_next;
@@ -35,6 +49,7 @@ IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int 
     int next = pos + px;
     if(next >= s_pixels) next = 0;
     Cache_Start_DCache_Preload((uint32_t)((next ? s_reading : s_next) + next), len, 0);
+    s_busy = s_busy + (esp_cpu_get_cycle_count() - t0);
     return yield == pdTRUE;
 }
 
@@ -52,6 +67,20 @@ bool scanout_alloc(int width, int height)
 bool scanout_running(void)          { return s_bounce[0] && s_bounce[1] && s_bounce[0] != s_bounce[1]; }
 uint16_t * scanout_image(int i)     { return s_image[i]; }
 uint32_t scanout_corrections(void)  { return s_corrections; }
+uint32_t scanout_skipped(void)      { return s_skipped; }
+
+float scanout_load(void)
+{
+    static uint32_t last_busy;
+    static int64_t last_us;
+    const uint32_t busy = s_busy;
+    const int64_t now = esp_timer_get_time();
+    const float total = (float)(now - last_us) * esp_rom_get_cpu_ticks_per_us();
+    const float load = last_us ? 100.0f * (busy - last_busy) / total : 0;
+    last_busy = busy;
+    last_us = now;
+    return load;
+}
 
 void scanout_show(uint16_t * image)
 {

@@ -85,6 +85,19 @@ pio device monitor                       # ispis
 
 Preko serijskog porta može i bez dodira: `0`-`1` bira temu, `b` meri brzinu crtanja.
 
+Zaštita (`esp32/src/guard.cpp`):
+
+- **Temperatura čipa** se meri svakih 5 s. Od 80 °C crta se ređe, od 90 °C ekran se gasi i ploča
+  spava 2 minuta. To je temperatura *unutar* čipa; modul N16R8 je predviđen za okolinu do 65 °C,
+  pa u kućištu pojačala treba proveriti provetravanje.
+- **Watchdog:** ako se crtanje zaglavi, ploča se sama restartuje. Posle tri uzastopna pada čeka 30 s.
+- **Upis u flash** dok ekran radi više ne može da sruši program (slika može da trepne).
+
+`[STAT]` na serijskom portu ispisuje temperaturu, slobodnu memoriju i opterećenje ekrana.
+
+ESP32-S3 ima WiFi i samo Bluetooth **LE**. Muzika sa telefona (A2DP) traži klasični Bluetooth,
+dakle poseban prijemnik ili običan ESP32.
+
 Obična verzija 5 (800×480) nije podržana, samo **5B** (1024×600).
 
 ## Struktura
@@ -120,7 +133,7 @@ Za stvarni uređaj se piše `amp_hal_esp32.c` sa istim funkcijama, a `ui/` ostaj
 ## Šta treba definisati kada izabereš hardver
 
 1. **Ekran i ESP32:** tačan model 5" panela (RGB paralelni, SPI ili MIPI), touch kontroler
-   (GT911, FT5x06…), ESP32-S3 sa PSRAM-om (preporuka za 1024×600, zbog dva frame buffera).
+   (GT911, FT5x06…), ESP32-S3 sa PSRAM-om (preporuka za 1024×600, zbog dve slike u memoriji).
 2. **Kontrola jačine:** digitalni potenciometar / volume čip (npr. PGA2311, MUSES72320) ili motorizovani potenciometar.
    Od toga zavise korak u dB, opseg i da li se prikazuje 0–100 ili dB.
 3. **Ton i balans:** čip za ton (npr. TDA7439 ili TDA7318, preko I²C), DSP ili analogno kolo. To određuje korake (1 ili 2 dB), opseg i prelomne frekvencije.

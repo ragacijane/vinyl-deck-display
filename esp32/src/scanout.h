@@ -19,3 +19,5 @@ uint16_t * scanout_image(int i);                /* 0 = prva prikazana, 1 = skriv
 void scanout_show(uint16_t * image);            /* od sledeceg kadra */
 void scanout_wait(void);                        /* dok ekran ne predje na nju */
 uint32_t scanout_corrections(void);             /* koliko puta je drajver ponudio pogresan bafer */
+uint32_t scanout_skipped(void);                 /* punjenja preskocena zbog upisa u flash */
+float scanout_load(void);                       /* % jezgra na punjenje, od proslog poziva */

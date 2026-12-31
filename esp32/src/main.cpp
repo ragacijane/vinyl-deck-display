@@ -12,9 +12,11 @@
 #include <Preferences.h>
 #include <esp_display_panel.hpp>
 #include <lvgl.h>
+#include <esp_task_wdt.h>
 #include <stdarg.h>
 
 #include "frame_pair.h"
+#include "guard.h"
 #include "scanout.h"
 
 extern "C" {
@@ -26,8 +28,8 @@ using namespace esp_panel::board;
 using namespace esp_panel::drivers;
 
 static constexpr int BOUNCE_LINES = 20;     /* 600 / 20 = 30 delova: mora biti paran broj */
-static constexpr int DRAW_LINES = 32;       /* bafer za crtanje: 1024 x 32 x 2 = 64 KB */
-static constexpr uint32_t UI_TASK_STACK = 16 * 1024;
+static constexpr int DRAW_LINES = 20;       /* 1024 x 20 x 2 = 40 KB; interni RAM treba i za WiFi */
+static constexpr uint32_t UI_TASK_STACK = 10 * 1024;
 
 static FramePair s_pair;
 static uint32_t s_frames;
@@ -43,7 +45,7 @@ static void log_text(const char * text)
 
 static void vsay(const char * fmt, va_list ap)
 {
-    char buf[192];
+    char buf[256];
     vsnprintf(buf, sizeof buf, fmt, ap);
     log_text(buf);
 }
@@ -105,12 +107,11 @@ static void touch_cb(lv_indev_t * indev, lv_indev_data_t * data)
 }
 
 /* ---------------------------------------------------------------- pamcenje teme
- * PRAVILO: dok ekran radi, flash se ne upisuje niti se cita kroz NVS.
- * Tada je kes iskljucen, a prekidi ekrana kopiraju sliku iz PSRAM-a kroz njega.
- * Ako se i jedan prekid izgubi, drajver (IDF 5.4, RESTART_IN_VSYNC) trajno
- * pobrka dva prelazna bafera i ostaju vodoravne linije do restarta.
+ * Upis u flash na tren iskljuci kes, a sa njim i PSRAM u kome je slika. scanout
+ * to prezivi (ekran zadrzi zatecene redove), ali slika moze da trepne.
  * Zato se izbor ostavi u RTC memoriji, ploca se restartuje, a upis u NVS se
- * uradi pre paljenja ekrana. */
+ * uradi pre paljenja ekrana. Isto pravilo vazi i kad dodje WiFi:
+ * WiFi.persistent(false), a lozinku upisati istim putem. */
 struct Carry {
     uint32_t    magic;
     uint32_t    theme;
@@ -182,6 +183,7 @@ static void serial_commands(void)
             ui_refresh_volume();
             lv_refr_now(nullptr);
             worst = LV_MAX(worst, millis() - t);
+            guard_feed();
         }
         uint32_t total = millis() - t0;
         amp_hal_set_volume(before);
@@ -243,25 +245,50 @@ static bool start_ui(void)
     return true;
 }
 
+/* svakih 5 s; vraca najkraci razmak izmedju dva kruga crtanja */
+static uint32_t health_check(void)
+{
+    const guard_state_t heat = guard_check();
+    say("[STAT] %lu kadrova za 5 s, najsporiji %lu ms, ispravljenih bafera %lu, radi %lu s\n",
+        (unsigned long)s_frames, (unsigned long)s_slowest_ms,
+        (unsigned long)scanout_corrections(), (unsigned long)(millis() / 1000));
+    say("[STAT] cip %.0f C, punjenje ekrana %.1f%% jezgra 0, preskoceno %lu, interni RAM %u (najmanje %u, u komadu %u), stek %u\n",
+        guard_temp(), scanout_load(), (unsigned long)scanout_skipped(),
+        (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+        (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+        (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+    s_frames = 0;
+    s_slowest_ms = 0;
+    if(heat == GUARD_HOT) {
+        say("[ZASTITA] cip %.0f C: gasim ekran i hladim 2 minuta\n", guard_temp());
+        amp_hal_set_mute(true);
+        if(auto * light = s_board->getBacklight()) light->off();
+        delay(50);
+        guard_cool_down();
+    }
+    if(heat == GUARD_WARM) say("[ZASTITA] cip %.0f C: crtam redje\n", guard_temp());
+    return heat == GUARD_WARM ? 100 : 2;
+}
+
 static void ui_task(void *)
 {
+    guard_watch_task();     /* ako se crtanje zaglavi, ploca se sama restartuje */
     if(!start_ui()) {
         say("[GRESKA] UI nije pokrenut\n");
+        esp_task_wdt_delete(nullptr);
         vTaskDelete(nullptr);
     }
-    uint32_t last = millis();
+    uint32_t last = millis(), min_pause = 2;
     for(;;) {
+        guard_feed();
         uint32_t t0 = millis();
         uint32_t idle = lv_timer_handler();
         s_slowest_ms = LV_MAX(s_slowest_ms, millis() - t0);
         serial_commands();
-        vTaskDelay(pdMS_TO_TICKS(LV_CLAMP(2, idle, 20)));
+        vTaskDelay(pdMS_TO_TICKS(LV_MAX(min_pause, LV_MIN(idle, 20))));
         if(millis() - last >= 5000) {
-            say("[STAT] %lu kadrova za 5 s, najsporiji %lu ms, ispravljenih bafera %lu, stek %u, radi %lu s\n",
-                          (unsigned long)s_frames, (unsigned long)s_slowest_ms, (unsigned long)scanout_corrections(),
-                          (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned long)(millis() / 1000));
-            s_frames = 0;
-            s_slowest_ms = 0;
+            min_pause = health_check();
             last = millis();
         }
     }
@@ -278,9 +305,10 @@ void setup()
 {
     Serial.setTxBufferSize(2048);
     Serial.begin(115200);
+    guard_begin();          /* pre svega ostalog: mozda treba da se ohladi */
     load_settings();
-    say("Vinyl deck - simulirano pojacalo, tema %u, razlog starta %d\n",
-         (unsigned)s_theme, (int)esp_reset_reason());
+    say("Vinyl deck - simulirano pojacalo, tema %u, razlog starta %d, padova zaredom %lu, cip %.0f C\n",
+        (unsigned)s_theme, (int)esp_reset_reason(), (unsigned long)guard_crashes(), guard_temp());
     xTaskCreatePinnedToCore(boot_task, "boot", 8 * 1024, nullptr, 2, nullptr, 0);
 }
 
