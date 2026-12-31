@@ -107,11 +107,12 @@ static void touch_cb(lv_indev_t * indev, lv_indev_data_t * data)
 }
 
 /* ---------------------------------------------------------------- pamcenje teme
- * Upis u flash na tren iskljuci kes, a sa njim i PSRAM u kome je slika. scanout
- * to prezivi (ekran zadrzi zatecene redove), ali slika moze da trepne.
- * Zato se izbor ostavi u RTC memoriji, ploca se restartuje, a upis u NVS se
- * uradi pre paljenja ekrana. Isto pravilo vazi i kad dodje WiFi:
- * WiFi.persistent(false), a lozinku upisati istim putem. */
+ * PRAVILO: dok ekran radi, u flash (NVS, OTA, fajlovi) pise samo zadatak
+ * vezan za jezgro 0. Upis iskljuci kes iza kog je slika. Prekid ekrana je na
+ * jezgru 0, pa upis pokrenut odatle ne moze da ga zatekne usred kopiranja; sa
+ * jezgra 1 (loop, ui_task) moze, i to rusi program. Slika svejedno moze da trepne.
+ * Izbor teme to zaobilazi: ostavi se u RTC memoriji, ploca se restartuje, a upis
+ * u NVS se uradi pre paljenja ekrana. Za WiFi: WiFi.persistent(false). */
 struct Carry {
     uint32_t    magic;
     uint32_t    theme;

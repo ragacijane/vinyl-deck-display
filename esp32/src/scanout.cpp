@@ -34,7 +34,8 @@ IRAM_ATTR static bool fill(esp_lcd_panel_handle_t, void * offered, int pos, int 
     else if(s_bounce[slot] != offered) s_corrections = s_corrections + 1;
 
     /* Upis u flash (npr. WiFi) na tren gasi kes, a slika je iza njega: citanje
-     * bi srusilo program. Ekran tada zadrzi zatecene redove. */
+     * bi srusilo program. Ekran tada zadrzi zatecene redove. Vazi samo za upise
+     * pokrenute sa jezgra 0 (vidi pravilo u main.cpp). */
     if(!spi_flash_cache_enabled()) {
         s_skipped = s_skipped + 1;
         return false;
