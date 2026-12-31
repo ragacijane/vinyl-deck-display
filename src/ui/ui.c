@@ -50,13 +50,13 @@ void ui_init(uint32_t theme)
 void ui_theme_set(uint32_t theme)
 {
     if(theme >= ui_face_count() || theme == s_face) return;
+    if(s_on_change) s_on_change(theme);     /* ploca se ovde restartuje i ne vraca se */
     /* aktivni ekran ne sme da se obrise, pa se prvo prelazi na podesavanja */
     if(lv_screen_active() == s_main) lv_screen_load(s_settings);
     lv_obj_delete(s_main);
     s_face = theme;
     s_main = s_faces[s_face]->create();
     ui_refresh_all();
-    if(s_on_change) s_on_change(theme);
 }
 
 void ui_notify(uint32_t what, bool animate)

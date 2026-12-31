@@ -65,7 +65,7 @@ Svaka promena ispisuje u terminalu šta bi išlo ka elektronici, npr. `[HAL-SIM]
 - **Izvor:** „Phono · Gramofon” je stvarni ulaz. „Bluetooth” je odvojen pod
   „SAMO ZA DEMONSTRACIJU” i svuda nosi oznaku DEMO.
 - **Teme** (zupčanik → „Tema"): Vinyl, Retro radio, VU metri, Lampaš, Hi-fi 80-ih i Minimal.
-  Na ploči se izbor pamti. Kazaljke i stubići pokazuju **podešenu jačinu**, ne muziku.
+  Na ploči se izbor pamti, a promena teme kratko restartuje ploču (jačina i ostalo ostaju isti). Kazaljke i stubići pokazuju **podešenu jačinu**, ne muziku.
   Nova tema je jedan `src/ui/ui_face_*.c` i red u tabeli u `ui.c`.
 - **Podešavanje tona:** bas, visoki tonovi (±10 dB) i balans (L 10 … D 10), dugme „Ravno”
   i kriva frekvencijskog odziva koja se menja dok pomeraš klizač.
