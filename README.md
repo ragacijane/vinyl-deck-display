@@ -1,7 +1,7 @@
-# Hi-Fi pojačalo + gramofon · LVGL prototip (800 × 480)
+# Hi-Fi pojačalo + gramofon · LVGL prototip (1024 × 600)
 
 Pravi LVGL program (C, LVGL v9.2.2) koji se na Mac-u pokreće kroz SDL simulator,
-u prozoru 800 × 480. Ekran je vodoravni touchscreen od 5 inča. Sve kontrole rade mišem.
+u prozoru 1024 × 600. Ekran je vodoravni touchscreen od 5 inča. Sve kontrole rade mišem.
 
 ![Glavni ekran](docs/screenshots/01_glavni_ekran.png)
 
@@ -69,6 +69,20 @@ Svaka promena ispisuje u terminalu šta bi išlo ka elektronici, npr. `[HAL-SIM]
 
 Nema trake napretka pesme ni dugmadi za preskakanje, jer gramofon ne daje takve podatke.
 
+## Na ploči (Waveshare ESP32-S3-Touch-LCD-5B)
+
+Isti UI se builda za ploču iz foldera `esp32/` (PlatformIO, Arduino-ESP32 3.2.0, LVGL 9.2.2).
+Pojačalo je i tamo **simulirano**, a promene se ispisuju na USB serijski port.
+
+```bash
+cd esp32
+pio run                                  # build
+pio run -t upload --upload-port COM9     # upis na ploču (menja postojeći program)
+pio device monitor                       # ispis
+```
+
+Obična verzija 5 (800×480) nije podržana, samo **5B** (1024×600).
+
 ## Struktura
 
 ```
@@ -102,7 +116,7 @@ Za stvarni uređaj se piše `amp_hal_esp32.c` sa istim funkcijama, a `ui/` ostaj
 ## Šta treba definisati kada izabereš hardver
 
 1. **Ekran i ESP32:** tačan model 5" panela (RGB paralelni, SPI ili MIPI), touch kontroler
-   (GT911, FT5x06…), ESP32-S3 sa PSRAM-om (preporuka za 800×480, zbog dva frame buffera).
+   (GT911, FT5x06…), ESP32-S3 sa PSRAM-om (preporuka za 1024×600, zbog dva frame buffera).
 2. **Kontrola jačine:** digitalni potenciometar / volume čip (npr. PGA2311, MUSES72320) ili motorizovani potenciometar.
    Od toga zavise korak u dB, opseg i da li se prikazuje 0–100 ili dB.
 3. **Ton i balans:** čip za ton (npr. TDA7439 ili TDA7318, preko I²C), DSP ili analogno kolo. To određuje korake (1 ili 2 dB), opseg i prelomne frekvencije.
@@ -112,7 +126,7 @@ Za stvarni uređaj se piše `amp_hal_esp32.c` sa istim funkcijama, a `ui/` ostaj
 5. **Fizičke kontrole:** da li postoji enkoder, taster ili IR daljinski. Oni idu kroz `amp_hal` callback.
 6. **Phono pretpojačalo:** MM ili MC, da li je ugrađeno i da li ima opcije koje UI treba da prikaže.
 7. **Katalog ploča:** gde se čuvaju ploče i omoti (flash, SD kartica, unos preko telefona, NFC nalepnica na omotu)
-   i kako se dodaju nove. Omot 300×300 u RGB565 zauzima oko 176 KB.
+   i kako se dodaju nove. Omot 375×375 u RGB565 zauzima oko 275 KB.
 8. **Čuvanje stanja:** NVS/flash za jačinu i ton (i pravilo da se pri paljenju ne kreće glasno).
 9. **Drugi izvori:** Bluetooth je sada samo demonstracija. Ako ga želiš u stvarnosti, potreban je
    modul (ESP32 klasični BT ili poseban prijemnik) i nov red u `amp_source_t`.

@@ -19,13 +19,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "images")
 PREVIEW = os.path.join(ROOT, "docs", "assets-preview")
 FONTS = os.path.join(ROOT, "tools", "fonts_src")
-S = 300          # velicina omota u pikselima (na ekranu 1:1)
+S = 375          # velicina omota u pikselima (na ekranu 1:1)
 SS = 2           # supersampling za glatke ivice
 RNG = np.random.default_rng(7)
 
 
 def font(name, size):
-    return ImageFont.truetype(os.path.join(FONTS, name), size * SS)
+    return ImageFont.truetype(os.path.join(FONTS, name), round(size * S / 300) * SS)
 
 
 def lerp(a, b, t):
@@ -68,7 +68,7 @@ def spaced(draw, xy, text, fnt, fill, spacing):
     x, y = xy
     for ch in text:
         draw.text((x, y), ch, font=fnt, fill=fill)
-        x += draw.textlength(ch, font=fnt) + spacing * SS
+        x += draw.textlength(ch, font=fnt) + spacing * SS * S / 300
 
 
 def finish(img):
@@ -217,18 +217,6 @@ def vinyl(size=300):
     return img
 
 
-def glow(size=320):
-    """Meki radijalni sjaj (samo alfa kanal, A8). Boju dodaje LVGL
-    (image_recolor), pa jedna slika sluzi za sve ploce. Blagi sum u alfi
-    smanjuje vidljive stepenice na 16-bitnom ekranu."""
-    y, x = np.mgrid[0:size, 0:size]
-    c = (size - 1) / 2
-    r = np.sqrt((x - c) ** 2 + (y - c) ** 2) / c
-    a = np.clip(1 - r, 0, 1) ** 2.0 * 255
-    a = a + RNG.uniform(-1.5, 1.5, a.shape) * (a > 1)
-    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "L")
-
-
 # ---------------------------------------------------------------- LVGL izvoz
 
 def write_c(img, name, fmt):
@@ -282,5 +270,4 @@ if __name__ == "__main__":
     write_c(cover_danube(), "img_cover_danube", "RGB565")
     write_c(cover_neon(), "img_cover_neon", "RGB565")
     write_c(cover_autumn(), "img_cover_autumn", "RGB565")
-    write_c(vinyl(300), "img_vinyl", "ARGB8888")
-    write_c(glow(320), "img_glow", "A8")
+    write_c(vinyl(S), "img_vinyl", "ARGB8888")

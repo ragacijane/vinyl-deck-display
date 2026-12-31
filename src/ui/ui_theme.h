@@ -25,15 +25,15 @@
 #define UI_COL(hex)      lv_color_hex(hex)
 
 /* ---------------------------------------------------------------- fontovi */
-LV_FONT_DECLARE(ui_font_inter_13);        /* nadnaslovi, meta podaci */
-LV_FONT_DECLARE(ui_font_inter_16);        /* osnovni tekst */
-LV_FONT_DECLARE(ui_font_inter_18_med);    /* dugmad */
-LV_FONT_DECLARE(ui_font_inter_22);
-LV_FONT_DECLARE(ui_font_inter_32_light);  /* vrednosti tona */
-LV_FONT_DECLARE(ui_font_inter_64_light);  /* jacina (samo cifre) */
-LV_FONT_DECLARE(ui_font_playfair_26);     /* naslovi ekrana */
-LV_FONT_DECLARE(ui_font_playfair_40);     /* naziv albuma */
-LV_FONT_DECLARE(ui_font_playfair_it_22);  /* izvodjac */
+LV_FONT_DECLARE(ui_font_inter_16);        /* nadnaslovi, meta podaci */
+LV_FONT_DECLARE(ui_font_inter_20);        /* osnovni tekst */
+LV_FONT_DECLARE(ui_font_inter_22_med);    /* dugmad */
+LV_FONT_DECLARE(ui_font_inter_28);
+LV_FONT_DECLARE(ui_font_inter_40_light);  /* vrednosti tona */
+LV_FONT_DECLARE(ui_font_inter_80_light);  /* jacina (samo cifre) */
+LV_FONT_DECLARE(ui_font_playfair_32);     /* naslovi ekrana */
+LV_FONT_DECLARE(ui_font_playfair_50);     /* naziv albuma */
+LV_FONT_DECLARE(ui_font_playfair_it_28);  /* izvodjac */
 
 /* ---------------------------------------------------------------- pomocne funkcije */
 void       ui_theme_init(void);

@@ -25,8 +25,8 @@
 #include "records.h"
 #include "ui.h"
 
-#define HOR_RES 800
-#define VER_RES 480
+#define HOR_RES 1024
+#define VER_RES 600
 
 /* ---------------------------------------------------------------- simulirane fizicke kontrole */
 
@@ -156,7 +156,7 @@ int main(int argc, char ** argv)
         fprintf(stderr, "Ne mogu da otvorim SDL prozor.\n");
         return 1;
     }
-    lv_sdl_window_set_title(disp, "Hi-Fi pojacalo · LVGL prototip 800x480");
+    lv_sdl_window_set_title(disp, "Hi-Fi pojacalo · LVGL prototip 1024x600");
     if(zoom > 1) lv_sdl_window_set_zoom(disp, (uint8_t)zoom);
     lv_sdl_mouse_create();
     SDL_AddEventWatch(sdl_watch, NULL);

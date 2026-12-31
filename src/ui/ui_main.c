@@ -1,33 +1,33 @@
 /**
  * ui_main.c - glavni ekran: omot + vinil, podaci o ploci, izvor, jacina, mute
  *
- * Raspored (800 x 480):
+ * Raspored (1024 x 600):
  *   gore levo   izvor (Phono)              gore desno  sazetak tona + podesavanja
- *   levo        omot 300x300, vinil izviruje iz omota, dugme za izbor ploce
+ *   levo        omot 375x375, vinil izviruje iz omota, dugme za izbor ploce
  *   desno gore  nadnaslov, naziv albuma, izvodjac, meta podaci
  *   desno dole  analogna skala + luk jacine, -, +, mute
  */
 #include "ui_internal.h"
 
+#include <math.h>
 #include <stdio.h>
 
 LV_IMAGE_DECLARE(img_vinyl);
-LV_IMAGE_DECLARE(img_glow);
 
-#define COVER_X        36
-#define COVER_Y        92
-#define COVER_SIZE     300
-#define VINYL_OUT      86      /* koliko vinil izviruje iz omota */
-#define COL_X          452
-#define COL_W          316
-#define VOL_BOX        196
+#define COVER_X        57
+#define COVER_Y        115
+#define COVER_SIZE     375
+#define VINYL_OUT      108      /* koliko vinil izviruje iz omota */
+#define COL_X          577
+#define COL_W          395
+#define VOL_BOX        245
 #define VOL_X          COL_X
-#define VOL_Y          252
-#define ARC_SIZE       164
+#define VOL_Y          315
+#define ARC_SIZE       205
 
 static struct {
     lv_obj_t * scr;
-    lv_obj_t * glow;
+    lv_obj_t * backdrop;
     lv_obj_t * vinyl;
     lv_obj_t * vinyl_label;
     lv_obj_t * cover;
@@ -114,7 +114,7 @@ static void animate_record_in(void)
     lv_anim_init(&a);
     lv_anim_set_var(&a, m.vinyl);
     lv_anim_set_exec_cb(&a, anim_x_cb);
-    lv_anim_set_values(&a, COVER_X + 8, COVER_X + VINYL_OUT);
+    lv_anim_set_values(&a, COVER_X + 10, COVER_X + VINYL_OUT);
     lv_anim_set_duration(&a, 700);
     lv_anim_set_delay(&a, 120);
     lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
@@ -133,19 +133,97 @@ static void animate_record_in(void)
     }
 }
 
+/* ================================================================ pozadina */
+
+#define BD_W        1024
+#define BD_H        600
+#define GLOW_X      (COVER_X + COVER_SIZE / 2 + 50)
+#define GLOW_Y      (COVER_Y + COVER_SIZE / 2)
+#define GLOW_R      400
+#define GLOW_OPA    190
+#define SHADOW_W    50
+#define SHADOW_Y    18
+
+/* Udeo senke (0..256) duz jedne ose, za pravougaonik [from, from + COVER_SIZE). */
+static int32_t shadow_1d(int32_t p, int32_t from)
+{
+    int32_t in = LV_MIN(p - from, from + COVER_SIZE - 1 - p) + SHADOW_W / 2;
+    in = LV_CLAMP(0, in, SHADOW_W);
+    return in * in * (3 * SHADOW_W - 2 * in) * 256 / (SHADOW_W * SHADOW_W * SHADOW_W);
+}
+
+/* Na ESP32 bi se uvecan, providan sjaj i senka preracunavali pri svakom
+ * pomeranju jacine. Zato se jednom upisu u RGB565 sliku (oko 1,2 MB PSRAM-a),
+ * a posle se samo kopiraju. Dithering ublazava stepenice u tamnim tonovima. */
+static void backdrop_render(uint32_t accent, bool with_shadow)
+{
+    static uint16_t * px;
+    static uint8_t * glow;      /* sjaj ne zavisi od boje, racuna se jednom */
+    static lv_image_dsc_t dsc;
+    static uint32_t last_accent;
+    static bool last_shadow;
+
+    if(px && last_accent == accent && last_shadow == with_shadow) return;
+    if(!px) {
+        px = lv_malloc(BD_W * BD_H * 2);
+        glow = lv_malloc(BD_W * BD_H);
+        if(!px || !glow) {      /* bez memorije: ostaje jednobojna pozadina */
+            lv_free(px);
+            lv_free(glow);
+            px = NULL;
+            glow = NULL;
+            LV_LOG_WARN("nema memorije za pozadinu");
+            return;
+        }
+        for(int32_t y = 0; y < BD_H; y++) {
+            for(int32_t x = 0; x < BD_W; x++) {
+                float dx = x - GLOW_X, dy = y - GLOW_Y;
+                float t = 1.0f - sqrtf(dx * dx + dy * dy) / GLOW_R;
+                glow[y * BD_W + x] = t > 0 ? (uint8_t)(t * t * GLOW_OPA + 0.5f) : 0;
+            }
+        }
+        dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+        dsc.header.cf = LV_COLOR_FORMAT_RGB565;
+        dsc.header.w = BD_W;
+        dsc.header.h = BD_H;
+        dsc.header.stride = BD_W * 2;
+        dsc.data_size = BD_W * BD_H * 2;
+        dsc.data = (const uint8_t *)px;
+    }
+
+    static const uint8_t bayer[4][4] = {
+        {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}
+    };
+    const int32_t bg[3] = { (UI_C_BG_TOP >> 16) & 0xFF, (UI_C_BG_TOP >> 8) & 0xFF, UI_C_BG_TOP & 0xFF };
+    const int32_t ac[3] = { (accent >> 16) & 0xFF, (accent >> 8) & 0xFF, accent & 0xFF };
+    for(int32_t y = 0; y < BD_H; y++) {
+        int32_t sy = with_shadow ? shadow_1d(y, COVER_Y + SHADOW_Y) : 0;
+        for(int32_t x = 0; x < BD_W; x++) {
+            int32_t g = glow[y * BD_W + x];
+            int32_t keep = 512 - (sy ? sy * shadow_1d(x, COVER_X) / 256 : 0);   /* senka do 50% */
+            int32_t d = bayer[y & 3][x & 3];
+            int32_t c[3];
+            for(int i = 0; i < 3; i++) c[i] = (bg[i] * 255 + (ac[i] - bg[i]) * g) / 255 * keep / 512;
+            int32_t r5 = LV_MIN(c[0] + d / 2, 255) >> 3;
+            int32_t g6 = LV_MIN(c[1] + d / 4, 255) >> 2;
+            int32_t b5 = LV_MIN(c[2] + d / 2, 255) >> 3;
+            px[y * BD_W + x] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
+        }
+    }
+    last_accent = accent;
+    last_shadow = with_shadow;
+    lv_image_cache_drop(&dsc);
+    lv_image_set_src(m.backdrop, &dsc);
+    lv_obj_invalidate(m.backdrop);
+}
+
 /* ================================================================ izrada */
 
 static void create_hero(lv_obj_t * scr)
 {
-    /* ambijentalni sjaj u boji ploce iza omota (A8 slika, boja kroz recolor) */
-    m.glow = lv_image_create(scr);
-    lv_image_set_src(m.glow, &img_glow);
-    /* slika je 320x320, prikazuje se 2x uvecana (sjaj je mutan, pa uvecanje ne smeta) */
-    lv_image_set_scale(m.glow, 512);
-    lv_obj_set_pos(m.glow, COVER_X + COVER_SIZE / 2 + 40 - 160, COVER_Y + COVER_SIZE / 2 - 160);
-    lv_obj_remove_flag(m.glow, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_image_recolor_opa(m.glow, LV_OPA_COVER, 0);
-    lv_obj_set_style_image_opa(m.glow, 190, 0);
+    /* pozadina sa sjajem u boji ploce i senkom omota, unapred izracunata */
+    m.backdrop = lv_image_create(scr);
+    lv_obj_remove_flag(m.backdrop, LV_OBJ_FLAG_CLICKABLE);
 
     /* vinil */
     m.vinyl = lv_image_create(scr);
@@ -154,7 +232,7 @@ static void create_hero(lv_obj_t * scr)
 
     m.vinyl_label = lv_obj_create(m.vinyl);
     ui_obj_reset(m.vinyl_label);
-    lv_obj_set_size(m.vinyl_label, 104, 104);
+    lv_obj_set_size(m.vinyl_label, 130, 130);
     lv_obj_center(m.vinyl_label);
     lv_obj_set_style_radius(m.vinyl_label, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(m.vinyl_label, LV_OPA_COVER, 0);
@@ -164,7 +242,7 @@ static void create_hero(lv_obj_t * scr)
 
     lv_obj_t * ring = lv_obj_create(m.vinyl_label);
     ui_obj_reset(ring);
-    lv_obj_set_size(ring, 70, 70);
+    lv_obj_set_size(ring, 88, 88);
     lv_obj_center(ring);
     lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(ring, 1, 0);
@@ -173,7 +251,7 @@ static void create_hero(lv_obj_t * scr)
 
     lv_obj_t * hole = lv_obj_create(m.vinyl_label);
     ui_obj_reset(hole);
-    lv_obj_set_size(hole, 10, 10);
+    lv_obj_set_size(hole, 13, 13);
     lv_obj_center(hole);
     lv_obj_set_style_radius(hole, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(hole, UI_COL(0x0A0807), 0);
@@ -183,12 +261,6 @@ static void create_hero(lv_obj_t * scr)
     m.cover = lv_image_create(scr);
     lv_obj_set_pos(m.cover, COVER_X, COVER_Y);
     lv_obj_set_size(m.cover, COVER_SIZE, COVER_SIZE);
-    lv_obj_set_style_radius(m.cover, 3, 0);
-    lv_obj_set_style_clip_corner(m.cover, true, 0);
-    lv_obj_set_style_shadow_width(m.cover, 40, 0);
-    lv_obj_set_style_shadow_offset_y(m.cover, 14, 0);
-    lv_obj_set_style_shadow_opa(m.cover, LV_OPA_50, 0);
-    lv_obj_set_style_shadow_color(m.cover, lv_color_black(), 0);
     lv_obj_add_flag(m.cover, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(m.cover, open_records_cb, LV_EVENT_CLICKED, NULL);
 
@@ -197,7 +269,7 @@ static void create_hero(lv_obj_t * scr)
     ui_obj_reset(m.bt_panel);
     lv_obj_set_pos(m.bt_panel, COVER_X, COVER_Y);
     lv_obj_set_size(m.bt_panel, COVER_SIZE, COVER_SIZE);
-    lv_obj_set_style_radius(m.bt_panel, 6, 0);
+    lv_obj_set_style_radius(m.bt_panel, 8, 0);
     lv_obj_set_style_bg_color(m.bt_panel, UI_COL(0x18202E), 0);
     lv_obj_set_style_bg_grad_color(m.bt_panel, UI_COL(0x0C0F16), 0);
     lv_obj_set_style_bg_grad_dir(m.bt_panel, LV_GRAD_DIR_VER, 0);
@@ -207,26 +279,26 @@ static void create_hero(lv_obj_t * scr)
 
     /* Bluetooth runa nacrtana linijama */
     static const lv_point_precise_t rune[] = {
-        {0, 30}, {60, 90}, {30, 120}, {30, 0}, {60, 30}, {0, 90}
+        {0, 38}, {76, 114}, {38, 152}, {38, 0}, {76, 38}, {0, 114}
     };
     lv_obj_t * bt = lv_line_create(m.bt_panel);
     lv_line_set_points(bt, rune, 6);
-    lv_obj_set_style_line_width(bt, 7, 0);
+    lv_obj_set_style_line_width(bt, 9, 0);
     lv_obj_set_style_line_rounded(bt, true, 0);
     lv_obj_set_style_line_color(bt, UI_COL(UI_C_DEMO), 0);
-    lv_obj_align(bt, LV_ALIGN_CENTER, 0, -24);
+    lv_obj_align(bt, LV_ALIGN_CENTER, 0, -30);
 
-    lv_obj_t * btl = ui_label(m.bt_panel, &ui_font_inter_13, UI_C_TEXT_3, "Nema omota za ovaj izvor");
-    lv_obj_align(btl, LV_ALIGN_BOTTOM_MID, 0, -28);
+    lv_obj_t * btl = ui_label(m.bt_panel, &ui_font_inter_16, UI_C_TEXT_3, "Nema omota za ovaj izvor");
+    lv_obj_align(btl, LV_ALIGN_BOTTOM_MID, 0, -35);
 
     /* izbor ploce ispod omota */
     m.btn_record = ui_pill_button(scr, LV_SYMBOL_LIST, "Promeni ploču");
-    lv_obj_set_pos(m.btn_record, COVER_X, COVER_Y + COVER_SIZE + 22);
+    lv_obj_set_pos(m.btn_record, COVER_X, COVER_Y + COVER_SIZE + 28);
     lv_obj_add_event_cb(m.btn_record, open_records_cb, LV_EVENT_CLICKED, NULL);
 
-    m.record_hint = ui_label(scr, &ui_font_inter_13, UI_C_TEXT_3, "Ručni izbor ploče\n(simulacija)");
+    m.record_hint = ui_label(scr, &ui_font_inter_16, UI_C_TEXT_3, "Ručni izbor ploče\n(simulacija)");
     lv_obj_set_style_text_line_space(m.record_hint, 2, 0);
-    lv_obj_align_to(m.record_hint, m.btn_record, LV_ALIGN_OUT_RIGHT_MID, 16, 0);
+    lv_obj_align_to(m.record_hint, m.btn_record, LV_ALIGN_OUT_RIGHT_MID, 20, 0);
 }
 
 static void create_top_bar(lv_obj_t * scr)
@@ -234,49 +306,49 @@ static void create_top_bar(lv_obj_t * scr)
     /* izvor */
     m.src_chip = lv_button_create(scr);
     lv_obj_remove_style_all(m.src_chip);
-    lv_obj_set_pos(m.src_chip, COVER_X - 4, 22);
-    lv_obj_set_size(m.src_chip, LV_SIZE_CONTENT, 44);
-    lv_obj_set_style_pad_hor(m.src_chip, 14, 0);
+    lv_obj_set_pos(m.src_chip, COVER_X - 5, 28);
+    lv_obj_set_size(m.src_chip, LV_SIZE_CONTENT, 55);
+    lv_obj_set_style_pad_hor(m.src_chip, 18, 0);
     lv_obj_set_style_radius(m.src_chip, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(m.src_chip, UI_COL(UI_C_PANEL_HI), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(m.src_chip, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_set_flex_flow(m.src_chip, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(m.src_chip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(m.src_chip, 10, 0);
+    lv_obj_set_style_pad_column(m.src_chip, 13, 0);
     lv_obj_add_event_cb(m.src_chip, open_sources_cb, LV_EVENT_CLICKED, NULL);
 
     m.src_dot = lv_obj_create(m.src_chip);
     ui_obj_reset(m.src_dot);
-    lv_obj_set_size(m.src_dot, 8, 8);
+    lv_obj_set_size(m.src_dot, 10, 10);
     lv_obj_set_style_radius(m.src_dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(m.src_dot, LV_OPA_COVER, 0);
-    lv_obj_set_style_shadow_width(m.src_dot, 10, 0);
+    lv_obj_set_style_shadow_width(m.src_dot, 13, 0);
     lv_obj_set_style_shadow_opa(m.src_dot, LV_OPA_60, 0);
 
-    m.src_name = ui_label(m.src_chip, &ui_font_inter_18_med, UI_C_TEXT, "PHONO");
-    lv_obj_set_style_text_letter_space(m.src_name, 3, 0);
-    m.src_sub = ui_label(m.src_chip, &ui_font_inter_16, UI_C_TEXT_2, "Gramofon");
+    m.src_name = ui_label(m.src_chip, &ui_font_inter_22_med, UI_C_TEXT, "PHONO");
+    lv_obj_set_style_text_letter_space(m.src_name, 4, 0);
+    m.src_sub = ui_label(m.src_chip, &ui_font_inter_20, UI_C_TEXT_2, "Gramofon");
     m.src_tag = ui_demo_tag(m.src_chip);
-    ui_icon(m.src_chip, LV_SYMBOL_DOWN, &lv_font_montserrat_14, UI_C_TEXT_3);
+    ui_icon(m.src_chip, LV_SYMBOL_DOWN, &lv_font_montserrat_18, UI_C_TEXT_3);
 
     /* podesavanja - diskretno */
     lv_obj_t * gear = lv_button_create(scr);
     lv_obj_remove_style_all(gear);
-    lv_obj_set_size(gear, 48, 48);
-    lv_obj_align(gear, LV_ALIGN_TOP_RIGHT, -20, 20);
+    lv_obj_set_size(gear, 60, 60);
+    lv_obj_align(gear, LV_ALIGN_TOP_RIGHT, -37, 25);
     lv_obj_set_style_radius(gear, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(gear, UI_COL(UI_C_PANEL_HI), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(gear, LV_OPA_COVER, LV_STATE_PRESSED);
-    lv_obj_t * gi = ui_icon(gear, LV_SYMBOL_SETTINGS, &lv_font_montserrat_20, UI_C_TEXT_3);
+    lv_obj_t * gi = ui_icon(gear, LV_SYMBOL_SETTINGS, &lv_font_montserrat_24, UI_C_TEXT_3);
     lv_obj_center(gi);
     lv_obj_add_event_cb(gear, open_settings_cb, LV_EVENT_CLICKED, NULL);
 
     /* sazetak tona - klik vodi u podesavanja */
-    m.tone_summary = ui_label(scr, &ui_font_inter_13, UI_C_TEXT_3, "");
+    m.tone_summary = ui_label(scr, &ui_font_inter_16, UI_C_TEXT_3, "");
     lv_obj_set_style_text_letter_space(m.tone_summary, 1, 0);
-    lv_obj_align(m.tone_summary, LV_ALIGN_TOP_RIGHT, -76, 37);
+    lv_obj_align(m.tone_summary, LV_ALIGN_TOP_RIGHT, -107, 46);
     lv_obj_add_flag(m.tone_summary, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_ext_click_area(m.tone_summary, 14);
+    lv_obj_set_ext_click_area(m.tone_summary, 18);
     lv_obj_add_event_cb(m.tone_summary, open_settings_cb, LV_EVENT_CLICKED, NULL);
 }
 
@@ -287,22 +359,22 @@ static void create_info(lv_obj_t * scr)
     lv_obj_set_pos(m.info, COL_X, COVER_Y - 2);
     lv_obj_set_size(m.info, COL_W, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(m.info, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(m.info, 4, 0);
+    lv_obj_set_style_pad_row(m.info, 5, 0);
 
     m.overline = ui_overline(m.info, UI_C_ACCENT, "NA GRAMOFONU");
-    lv_obj_set_style_pad_bottom(m.overline, 6, 0);
+    lv_obj_set_style_pad_bottom(m.overline, 8, 0);
 
-    m.title = ui_label(m.info, &ui_font_playfair_40, UI_C_TEXT, "");
+    m.title = ui_label(m.info, &ui_font_playfair_50, UI_C_TEXT, "");
     lv_obj_set_width(m.title, COL_W);
     ui_label_single_line(m.title);
 
-    m.artist = ui_label(m.info, &ui_font_playfair_it_22, UI_C_TEXT_2, "");
+    m.artist = ui_label(m.info, &ui_font_playfair_it_28, UI_C_TEXT_2, "");
     lv_obj_set_width(m.artist, COL_W);
     ui_label_single_line(m.artist);
 
-    m.meta = ui_label(m.info, &ui_font_inter_13, UI_C_TEXT_3, "");
+    m.meta = ui_label(m.info, &ui_font_inter_16, UI_C_TEXT_3, "");
     lv_obj_set_style_text_letter_space(m.meta, 1, 0);
-    lv_obj_set_style_pad_top(m.meta, 8, 0);
+    lv_obj_set_style_pad_top(m.meta, 10, 0);
 }
 
 static void create_volume(lv_obj_t * scr)
@@ -326,10 +398,10 @@ static void create_volume(lv_obj_t * scr)
     lv_obj_set_style_bg_opa(scale, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(scale, 0, 0);
     lv_obj_set_style_arc_width(scale, 0, 0);
-    lv_obj_set_style_length(scale, 5, LV_PART_ITEMS);
+    lv_obj_set_style_length(scale, 6, LV_PART_ITEMS);
     lv_obj_set_style_line_width(scale, 1, LV_PART_ITEMS);
     lv_obj_set_style_line_color(scale, UI_COL(0x4A3C31), LV_PART_ITEMS);
-    lv_obj_set_style_length(scale, 10, LV_PART_INDICATOR);
+    lv_obj_set_style_length(scale, 13, LV_PART_INDICATOR);
     lv_obj_set_style_line_width(scale, 2, LV_PART_INDICATOR);
     lv_obj_set_style_line_color(scale, UI_COL(0x7A6553), LV_PART_INDICATOR);
     lv_obj_remove_flag(scale, LV_OBJ_FLAG_CLICKABLE);
@@ -341,47 +413,47 @@ static void create_volume(lv_obj_t * scr)
     lv_arc_set_bg_angles(m.arc, 135, 45);
     lv_arc_set_range(m.arc, AMP_VOLUME_MIN, AMP_VOLUME_MAX);
     lv_obj_set_style_pad_all(m.arc, 0, 0);
-    lv_obj_set_style_arc_width(m.arc, 8, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(m.arc, 10, LV_PART_MAIN);
     lv_obj_set_style_arc_color(m.arc, UI_COL(UI_C_TRACK), LV_PART_MAIN);
-    lv_obj_set_style_arc_width(m.arc, 8, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(m.arc, 10, LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(m.arc, UI_COL(UI_C_ACCENT), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(m.arc, UI_COL(UI_C_TEXT), LV_PART_KNOB);
-    lv_obj_set_style_pad_all(m.arc, 6, LV_PART_KNOB);
-    lv_obj_set_style_shadow_width(m.arc, 12, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(m.arc, 8, LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(m.arc, 15, LV_PART_KNOB);
     lv_obj_set_style_shadow_color(m.arc, lv_color_black(), LV_PART_KNOB);
     lv_obj_set_style_shadow_opa(m.arc, LV_OPA_60, LV_PART_KNOB);
-    lv_obj_set_ext_click_area(m.arc, 16);
+    lv_obj_set_ext_click_area(m.arc, 20);
     lv_obj_add_event_cb(m.arc, arc_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
-    m.vol_value = ui_label(box, &ui_font_inter_64_light, UI_C_TEXT, "0");
-    lv_obj_align(m.vol_value, LV_ALIGN_CENTER, 0, -8);
+    m.vol_value = ui_label(box, &ui_font_inter_80_light, UI_C_TEXT, "0");
+    lv_obj_align(m.vol_value, LV_ALIGN_CENTER, 0, -10);
     m.vol_caption = ui_overline(box, UI_C_TEXT_3, "JAČINA");
-    lv_obj_align(m.vol_caption, LV_ALIGN_CENTER, 0, 36);
+    lv_obj_align(m.vol_caption, LV_ALIGN_CENTER, 0, 45);
 
     /* -, +, mute */
-    const int32_t bx = VOL_X + VOL_BOX + 18;
+    const int32_t bx = VOL_X + VOL_BOX + 22;
     const int32_t cy = VOL_Y + VOL_BOX / 2;
-    const int32_t bw = 768 - bx;           /* do desne margine */
-    const int32_t sb = (bw - 10) / 2;
+    const int32_t bw = 1024 - 52 - bx;           /* do desne margine */
+    const int32_t sb = (bw - 12) / 2;
 
-    lv_obj_t * minus = ui_round_button(scr, sb, "\xE2\x88\x92", &ui_font_inter_32_light);
-    lv_obj_set_height(minus, 52);
-    lv_obj_set_pos(minus, bx, cy - 62);
+    lv_obj_t * minus = ui_round_button(scr, sb, "\xE2\x88\x92", &ui_font_inter_40_light);
+    lv_obj_set_height(minus, 65);
+    lv_obj_set_pos(minus, bx, cy - 78);
     lv_obj_add_event_cb(minus, step_cb, LV_EVENT_CLICKED, (void *)(intptr_t) - 1);
     lv_obj_add_event_cb(minus, step_cb, LV_EVENT_LONG_PRESSED_REPEAT, (void *)(intptr_t) - 1);
 
-    lv_obj_t * plus = ui_round_button(scr, sb, "+", &ui_font_inter_32_light);
-    lv_obj_set_height(plus, 52);
-    lv_obj_set_pos(plus, bx + sb + 10, cy - 62);
+    lv_obj_t * plus = ui_round_button(scr, sb, "+", &ui_font_inter_40_light);
+    lv_obj_set_height(plus, 65);
+    lv_obj_set_pos(plus, bx + sb + 12, cy - 78);
     lv_obj_add_event_cb(plus, step_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
     lv_obj_add_event_cb(plus, step_cb, LV_EVENT_LONG_PRESSED_REPEAT, (void *)(intptr_t)1);
 
     m.btn_mute = ui_pill_button(scr, NULL, NULL);
-    lv_obj_set_size(m.btn_mute, bw, 52);
-    lv_obj_set_pos(m.btn_mute, bx, cy + 10);
+    lv_obj_set_size(m.btn_mute, bw, 65);
+    lv_obj_set_pos(m.btn_mute, bx, cy + 13);
     lv_obj_set_flex_align(m.btn_mute, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    m.mute_icon = ui_icon(m.btn_mute, LV_SYMBOL_MUTE, &lv_font_montserrat_16, UI_C_TEXT_2);
-    m.mute_text = ui_label(m.btn_mute, &ui_font_inter_18_med, UI_C_TEXT, "Mute");
+    m.mute_icon = ui_icon(m.btn_mute, LV_SYMBOL_MUTE, &lv_font_montserrat_20, UI_C_TEXT_2);
+    m.mute_text = ui_label(m.btn_mute, &ui_font_inter_22_med, UI_C_TEXT, "Mute");
     lv_obj_add_event_cb(m.btn_mute, mute_cb, LV_EVENT_CLICKED, NULL);
 }
 
@@ -419,7 +491,7 @@ static void refresh_source_and_record(bool animate)
         const record_t * r = records_selected();
         lv_image_set_src(m.cover, r->cover);
         lv_obj_set_style_bg_color(m.vinyl_label, UI_COL(r->label), 0);
-        lv_obj_set_style_image_recolor(m.glow, UI_COL(r->accent), 0);
+        backdrop_render(r->accent, true);
         lv_obj_set_style_text_color(m.overline, UI_COL(UI_C_ACCENT), 0);
         lv_label_set_text(m.overline, "NA GRAMOFONU");
         lv_label_set_text(m.title, r->title);
@@ -428,7 +500,7 @@ static void refresh_source_and_record(bool animate)
         if(animate) animate_record_in();
     }
     else {
-        lv_obj_set_style_image_recolor(m.glow, UI_COL(0x2F5A9A), 0);
+        backdrop_render(0x2F5A9A, false);
         lv_obj_set_style_text_color(m.overline, UI_COL(UI_C_DEMO), 0);
         lv_label_set_text(m.overline, "DEMO IZVOR");
         lv_label_set_text(m.title, "Bluetooth");
@@ -457,7 +529,7 @@ static void refresh_mute(void)
     lv_obj_set_style_text_opa(m.vol_value, muted ? LV_OPA_40 : LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(m.vol_caption, UI_COL(muted ? UI_C_MUTE : UI_C_TEXT_3), 0);
     lv_label_set_text(m.vol_caption, muted ? "MUTE" : "JAČINA");
-    lv_obj_align(m.vol_caption, LV_ALIGN_CENTER, 0, 36);
+    lv_obj_align(m.vol_caption, LV_ALIGN_CENTER, 0, 45);
 }
 
 static void refresh_tone(void)

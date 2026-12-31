@@ -6,6 +6,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* Klizanje celog ekrana je presporo za ESP32-S3 (crta oba ekrana u svakom kadru). */
+#ifdef ARDUINO
+#define SCREEN_ANIM(a) false
+#else
+#define SCREEN_ANIM(a) (a)
+#endif
+
 static lv_obj_t * s_main;
 static lv_obj_t * s_settings;
 
@@ -46,14 +53,16 @@ void ui_refresh_all(void)
 
 void ui_show_main(bool animate)
 {
-    if(animate) lv_screen_load_anim(s_main, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 260, 0, false);
+    LV_UNUSED(animate);
+    if(SCREEN_ANIM(animate)) lv_screen_load_anim(s_main, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 260, 0, false);
     else lv_screen_load(s_main);
 }
 
 void ui_show_settings(bool animate)
 {
+    LV_UNUSED(animate);
     ui_settings_refresh();
-    if(animate) lv_screen_load_anim(s_settings, LV_SCR_LOAD_ANIM_MOVE_LEFT, 260, 0, false);
+    if(SCREEN_ANIM(animate)) lv_screen_load_anim(s_settings, LV_SCR_LOAD_ANIM_MOVE_LEFT, 260, 0, false);
     else lv_screen_load(s_settings);
 }
 

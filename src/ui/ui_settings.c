@@ -10,14 +10,14 @@
 #include <math.h>
 #include <stdio.h>
 
-#define CARD_X      32
-#define CARD_W      736
-#define CURVE_Y     84
-#define CURVE_H     176
-#define PLOT_L      64          /* unutar kartice */
-#define PLOT_R      (CARD_W - 28)
-#define PLOT_T      34
-#define PLOT_B      (CURVE_H - 34)
+#define CARD_X      52
+#define CARD_W      920
+#define CURVE_Y     105
+#define CURVE_H     220
+#define PLOT_L      80          /* unutar kartice */
+#define PLOT_R      (CARD_W - 35)
+#define PLOT_T      42
+#define PLOT_B      (CURVE_H - 42)
 #define PLOT_DB     12.0f       /* opseg prikaza +-12 dB */
 #define N_PTS       72
 #define F_MIN       20.0f
@@ -104,7 +104,7 @@ static lv_obj_t * card(lv_obj_t * parent, int32_t x, int32_t y, int32_t w, int32
     ui_obj_reset(c);
     lv_obj_set_pos(c, x, y);
     lv_obj_set_size(c, w, h);
-    lv_obj_set_style_radius(c, 14, 0);
+    lv_obj_set_style_radius(c, 18, 0);
     lv_obj_set_style_bg_color(c, UI_COL(UI_C_PANEL), 0);
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(c, UI_COL(UI_C_LINE), 0);
@@ -119,8 +119,8 @@ static void hline(lv_obj_t * parent, lv_point_precise_t * p, uint32_t color, boo
     lv_obj_set_style_line_color(l, UI_COL(color), 0);
     lv_obj_set_style_line_width(l, 1, 0);
     if(dashed) {
-        lv_obj_set_style_line_dash_width(l, 4, 0);
-        lv_obj_set_style_line_dash_gap(l, 4, 0);
+        lv_obj_set_style_line_dash_width(l, 5, 0);
+        lv_obj_set_style_line_dash_gap(l, 5, 0);
     }
 }
 
@@ -129,9 +129,9 @@ static void create_curve_card(lv_obj_t * scr)
     lv_obj_t * c = card(scr, CARD_X, CURVE_Y, CARD_W, CURVE_H);
 
     lv_obj_t * t = ui_overline(c, UI_C_TEXT_3, "FREKVENCIJSKI ODZIV");
-    lv_obj_set_pos(t, 20, 12);
-    lv_obj_t * sim = ui_label(c, &ui_font_inter_13, UI_C_TEXT_3, "približan prikaz · simulirano stanje");
-    lv_obj_align(sim, LV_ALIGN_TOP_RIGHT, -20, 12);
+    lv_obj_set_pos(t, 25, 15);
+    lv_obj_t * sim = ui_label(c, &ui_font_inter_16, UI_C_TEXT_3, "približan prikaz · simulirano stanje");
+    lv_obj_align(sim, LV_ALIGN_TOP_RIGHT, -25, 15);
 
     /* mreza: 0 dB, +-10 dB i dekade */
     static lv_point_precise_t grid[5][2];
@@ -142,10 +142,10 @@ static void create_curve_card(lv_obj_t * scr)
         hline(c, grid[i], i == 0 ? 0x5A4A3C : 0x2E251E, i != 0);
         char buf[12];
         ui_fmt_signed(buf, sizeof buf, (int32_t)dbs[i], NULL);
-        lv_obj_t * l = ui_label(c, &ui_font_inter_13, UI_C_TEXT_3, buf);
-        lv_obj_set_width(l, 40);
+        lv_obj_t * l = ui_label(c, &ui_font_inter_16, UI_C_TEXT_3, buf);
+        lv_obj_set_width(l, 50);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_pos(l, PLOT_L - 50, (int32_t)db_to_y(dbs[i]) - 8);
+        lv_obj_set_pos(l, PLOT_L - 63, (int32_t)db_to_y(dbs[i]) - 10);
     }
     static lv_point_precise_t vgrid[3][2];
     const float fs[] = { 100, 1000, 10000 };
@@ -155,14 +155,14 @@ static void create_curve_card(lv_obj_t * scr)
         vgrid[i][0].x = x; vgrid[i][0].y = PLOT_T - 4;
         vgrid[i][1].x = x; vgrid[i][1].y = PLOT_B + 4;
         hline(c, vgrid[i], 0x2E251E, false);
-        lv_obj_t * l = ui_label(c, &ui_font_inter_13, UI_C_TEXT_3, fl[i]);
+        lv_obj_t * l = ui_label(c, &ui_font_inter_16, UI_C_TEXT_3, fl[i]);
         lv_obj_update_layout(l);
-        lv_obj_set_pos(l, (int32_t)x - lv_obj_get_width(l) / 2, PLOT_B + 10);
+        lv_obj_set_pos(l, (int32_t)x - lv_obj_get_width(l) / 2, PLOT_B + 13);
     }
     (void)grid;
 
     s.curve = lv_line_create(c);
-    lv_obj_set_style_line_width(s.curve, 3, 0);
+    lv_obj_set_style_line_width(s.curve, 4, 0);
     lv_obj_set_style_line_rounded(s.curve, true, 0);
     lv_obj_set_style_line_color(s.curve, UI_COL(UI_C_ACCENT), 0);
     update_curve();
@@ -172,31 +172,31 @@ static void create_control(lv_obj_t * scr, ctl_t ctl, int32_t x, const char * na
                            const char * hint, const char * lo, const char * hi,
                            int32_t min, int32_t max)
 {
-    const int32_t w = (CARD_W - 2 * 16) / 3;
-    lv_obj_t * c = card(scr, x, CURVE_Y + CURVE_H + 16, w, 480 - (CURVE_Y + CURVE_H + 16) - 24);
+    const int32_t w = (CARD_W - 2 * 20) / 3;
+    lv_obj_t * c = card(scr, x, CURVE_Y + CURVE_H + 20, w, 600 - (CURVE_Y + CURVE_H + 20) - 30);
 
     lv_obj_t * t = ui_overline(c, UI_C_TEXT_2, name);
-    lv_obj_set_pos(t, 20, 16);
+    lv_obj_set_pos(t, 25, 20);
 
-    s.value[ctl] = ui_label(c, &ui_font_inter_32_light, UI_C_TEXT, "0");
-    lv_obj_set_pos(s.value[ctl], 18, 38);
+    s.value[ctl] = ui_label(c, &ui_font_inter_40_light, UI_C_TEXT, "0");
+    lv_obj_set_pos(s.value[ctl], 23, 48);
 
-    lv_obj_t * h = ui_label(c, &ui_font_inter_13, UI_C_TEXT_3, hint);
-    lv_obj_set_pos(h, 20, 80);
+    lv_obj_t * h = ui_label(c, &ui_font_inter_16, UI_C_TEXT_3, hint);
+    lv_obj_set_pos(h, 25, 100);
 
     lv_obj_t * sl = lv_slider_create(c);
     s.slider[ctl] = sl;
     lv_slider_set_range(sl, min, max);
     lv_slider_set_mode(sl, LV_SLIDER_MODE_SYMMETRICAL);
-    lv_obj_set_size(sl, w - 56, 6);
-    lv_obj_align(sl, LV_ALIGN_BOTTOM_MID, 0, -46);
-    lv_obj_set_ext_click_area(sl, 20);
+    lv_obj_set_size(sl, w - 70, 8);
+    lv_obj_align(sl, LV_ALIGN_BOTTOM_MID, 0, -58);
+    lv_obj_set_ext_click_area(sl, 25);
     lv_obj_set_style_bg_color(sl, UI_COL(UI_C_TRACK), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(sl, UI_COL(UI_C_ACCENT), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(sl, UI_COL(UI_C_TEXT), LV_PART_KNOB);
-    lv_obj_set_style_pad_all(sl, 9, LV_PART_KNOB);
-    lv_obj_set_style_shadow_width(sl, 10, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(sl, 11, LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(sl, 13, LV_PART_KNOB);
     lv_obj_set_style_shadow_color(sl, lv_color_black(), LV_PART_KNOB);
     lv_obj_set_style_shadow_opa(sl, LV_OPA_60, LV_PART_KNOB);
     lv_obj_add_event_cb(sl, slider_cb, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)ctl);
@@ -204,15 +204,15 @@ static void create_control(lv_obj_t * scr, ctl_t ctl, int32_t x, const char * na
     /* oznaka sredine (0) */
     lv_obj_t * mid = lv_obj_create(c);
     ui_obj_reset(mid);
-    lv_obj_set_size(mid, 2, 12);
+    lv_obj_set_size(mid, 2, 15);
     lv_obj_set_style_bg_color(mid, UI_COL(0x6A5646), 0);
     lv_obj_set_style_bg_opa(mid, LV_OPA_COVER, 0);
-    lv_obj_align_to(mid, sl, LV_ALIGN_OUT_BOTTOM_MID, 0, 10);
+    lv_obj_align_to(mid, sl, LV_ALIGN_OUT_BOTTOM_MID, 0, 13);
 
-    lv_obj_t * l = ui_label(c, &ui_font_inter_13, UI_C_TEXT_3, lo);
-    lv_obj_align_to(l, sl, LV_ALIGN_OUT_BOTTOM_LEFT, -4, 10);
-    lv_obj_t * r = ui_label(c, &ui_font_inter_13, UI_C_TEXT_3, hi);
-    lv_obj_align_to(r, sl, LV_ALIGN_OUT_BOTTOM_RIGHT, 4, 10);
+    lv_obj_t * l = ui_label(c, &ui_font_inter_16, UI_C_TEXT_3, lo);
+    lv_obj_align_to(l, sl, LV_ALIGN_OUT_BOTTOM_LEFT, -5, 13);
+    lv_obj_t * r = ui_label(c, &ui_font_inter_16, UI_C_TEXT_3, hi);
+    lv_obj_align_to(r, sl, LV_ALIGN_OUT_BOTTOM_RIGHT, 5, 13);
     if(ctl == CTL_BALANCE) { s.bal_l = l; s.bal_r = r; }
 }
 
@@ -222,24 +222,24 @@ lv_obj_t * ui_settings_create(void)
     ui_style_screen(s.scr);
 
     lv_obj_t * back = ui_pill_button(s.scr, LV_SYMBOL_LEFT, "Nazad");
-    lv_obj_set_pos(back, CARD_X, 22);
+    lv_obj_set_pos(back, CARD_X, 28);
     lv_obj_add_event_cb(back, back_cb, LV_EVENT_CLICKED, NULL);
 
-    lv_obj_t * title = ui_label(s.scr, &ui_font_playfair_26, UI_C_TEXT, "Podešavanje tona");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 28);
+    lv_obj_t * title = ui_label(s.scr, &ui_font_playfair_32, UI_C_TEXT, "Podešavanje tona");
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 35);
 
     lv_obj_t * flat = ui_pill_button(s.scr, LV_SYMBOL_REFRESH, "Ravno");
-    lv_obj_align(flat, LV_ALIGN_TOP_RIGHT, -CARD_X, 22);
+    lv_obj_align(flat, LV_ALIGN_TOP_RIGHT, -CARD_X, 28);
     lv_obj_add_event_cb(flat, flat_cb, LV_EVENT_CLICKED, NULL);
 
     create_curve_card(s.scr);
 
-    const int32_t w = (CARD_W - 2 * 16) / 3;
+    const int32_t w = (CARD_W - 2 * 20) / 3;
     create_control(s.scr, CTL_BASS, CARD_X, "BAS", "ispod ~150 Hz",
                    "\xE2\x88\x92" "10", "+10", AMP_TONE_MIN_DB, AMP_TONE_MAX_DB);
-    create_control(s.scr, CTL_TREBLE, CARD_X + w + 16, "VISOKI TONOVI", "iznad ~4 kHz",
+    create_control(s.scr, CTL_TREBLE, CARD_X + w + 20, "VISOKI TONOVI", "iznad ~4 kHz",
                    "\xE2\x88\x92" "10", "+10", AMP_TONE_MIN_DB, AMP_TONE_MAX_DB);
-    create_control(s.scr, CTL_BALANCE, CARD_X + 2 * (w + 16), "BALANS", "levo · desno",
+    create_control(s.scr, CTL_BALANCE, CARD_X + 2 * (w + 20), "BALANS", "levo · desno",
                    "L", "D", AMP_BALANCE_MIN, AMP_BALANCE_MAX);
     return s.scr;
 }

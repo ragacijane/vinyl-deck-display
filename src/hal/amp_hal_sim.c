@@ -10,6 +10,12 @@
 
 #include <stdio.h>
 
+/* Na ploci ispis ide na USB serijski port (vidi esp32/src/main.cpp). */
+#ifdef ARDUINO
+void hal_log_printf(const char * fmt, ...);
+#define printf hal_log_printf
+#endif
+
 static amp_state_t s_state = {
     .volume    = 32,
     .muted     = false,

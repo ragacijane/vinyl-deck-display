@@ -15,7 +15,7 @@ typedef struct {
     const char *            title;
     const char *            artist;
     const char *            meta;        /* npr. "LP · 1959 · 33⅓ o/min" */
-    const lv_image_dsc_t *  cover;       /* 300x300 */
+    const lv_image_dsc_t *  cover;       /* 375x375 */
     uint32_t                accent;      /* 0xRRGGBB - ambijentalni sjaj */
     uint32_t                label;       /* 0xRRGGBB - etiketa na vinilu */
 } record_t;
