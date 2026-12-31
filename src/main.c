@@ -6,7 +6,7 @@
  *
  * Opcije:
  *   --zoom N           uvecaj prozor N puta (npr. 2 na Retina ekranu)
- *   --theme N          pocetna tema 0-5
+ *   --theme N          pocetna tema (0 Vinyl, 1 Lampas)
  *   --screenshot DIR   napravi snimke ekrana (PPM) u DIR i izadji
  *
  * Tastatura / tockic misa glume FIZICKE kontrole buduceg uredjaja
@@ -23,7 +23,6 @@
 
 #include "amp_hal.h"
 #include "amp_hal_sim.h"
-#include "records.h"
 #include "ui.h"
 
 #define HOR_RES 1024
@@ -98,32 +97,26 @@ static bool save_ppm(const char * dir, const char * name)
 
 static void make_screenshots(const char * dir)
 {
-    run_for(1200);                          /* pocetna animacija */
-    save_ppm(dir, "01_glavni_ekran");
+    run_for(300);
+    save_ppm(dir, "01_vinyl");
 
-    ui_dev_open_record_picker();
-    run_for(400);
-    save_ppm(dir, "02_izbor_ploce");
-    ui_dev_close_overlays();
-
-    records_select(1);
     amp_hal_set_volume(58);
     amp_hal_set_mute(true);
     ui_refresh_all();
-    run_for(300);
-    save_ppm(dir, "03_druga_ploca_mute");
+    run_for(200);
+    save_ppm(dir, "02_vinyl_mute");
 
     amp_hal_set_mute(false);
     ui_refresh_all();
     ui_dev_open_source_picker();
-    run_for(400);
-    save_ppm(dir, "04_izbor_izvora");
+    run_for(200);
+    save_ppm(dir, "03_izbor_izvora");
     ui_dev_close_overlays();
 
     amp_hal_set_source(AMP_SOURCE_BLUETOOTH_DEMO);
     ui_refresh_all();
-    run_for(300);
-    save_ppm(dir, "05_bluetooth_demo");
+    run_for(200);
+    save_ppm(dir, "04_bluetooth_demo");
 
     amp_hal_set_source(AMP_SOURCE_PHONO);
     amp_hal_set_bass(4);
@@ -131,40 +124,23 @@ static void make_screenshots(const char * dir)
     amp_hal_set_balance(-2);
     ui_refresh_all();
     ui_show_settings();
-    run_for(300);
-    save_ppm(dir, "06_podesavanje_tona");
+    run_for(200);
+    save_ppm(dir, "05_podesavanje_tona");
 
     ui_dev_open_theme_picker();
-    run_for(400);
-    save_ppm(dir, "07_izbor_teme");
+    run_for(200);
+    save_ppm(dir, "06_izbor_teme");
     ui_dev_close_overlays();
 
-    static const char * names[] = { "", "08_retro_radio", "09_vu_metri", "10_lampas", "11_hifi_80", "12_minimal" };
-    amp_hal_set_balance(-2);
-    records_select(0);
-    for(uint32_t i = 1; i < ui_theme_count(); i++) {
-        ui_theme_set(i);
-        amp_hal_set_volume(58);
-        amp_hal_set_mute(false);
-        ui_refresh_all();
-        ui_show_main();
-        run_for(300);
-        save_ppm(dir, names[i]);
-        amp_hal_set_volume(100);
-        amp_hal_set_mute(true);
-        ui_refresh_all();
-        run_for(200);
-        char muted[40];
-        snprintf(muted, sizeof muted, "x%s_mute", names[i]);
-        save_ppm(dir, muted);
-    }
-    /* povratak na prvu temu mora ponovo da popuni pozadinu */
-    ui_theme_set(0);
-    amp_hal_set_mute(false);
-    ui_refresh_all();
+    ui_theme_set(1);
     ui_show_main();
-    run_for(300);
-    save_ppm(dir, "x_opet_vinyl");
+    run_for(200);
+    save_ppm(dir, "07_lampas");
+    amp_hal_set_volume(100);
+    amp_hal_set_mute(true);
+    ui_refresh_all();
+    run_for(200);
+    save_ppm(dir, "08_lampas_mute");
 }
 
 /* ---------------------------------------------------------------- main */
@@ -179,7 +155,7 @@ int main(int argc, char ** argv)
         else if(!strcmp(argv[i], "--zoom") && i + 1 < argc) zoom = atoi(argv[++i]);
         else if(!strcmp(argv[i], "--theme") && i + 1 < argc) theme = atoi(argv[++i]);
         else {
-            printf("Upotreba: %s [--zoom N] [--theme 0-5] [--screenshot DIR]\n", argv[0]);
+            printf("Upotreba: %s [--zoom N] [--theme 0-1] [--screenshot DIR]\n", argv[0]);
             return 1;
         }
     }

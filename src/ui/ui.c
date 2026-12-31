@@ -8,8 +8,7 @@
 
 /* Redosled je i broj teme koji se pamti: nove dodavati na kraj. */
 static const ui_face_t * const s_faces[] = {
-    &ui_face_vinyl, &ui_face_radio, &ui_face_vu,
-    &ui_face_nixie, &ui_face_eighties, &ui_face_minimal,
+    &ui_face_vinyl, &ui_face_nixie,
 };
 static uint32_t s_face;
 static void (*s_on_change)(uint32_t theme);
@@ -26,7 +25,7 @@ static void hal_listener(const amp_state_t * st, uint32_t changed, void * user)
     if(changed & AMP_CHANGED_MUTE)   what |= UI_REFRESH_MUTE;
     if(changed & AMP_CHANGED_SOURCE) what |= UI_REFRESH_SOURCE;
     if(changed & AMP_CHANGED_TONE)   what |= UI_REFRESH_TONE;
-    ui_notify(what, true);
+    ui_notify(what);
 }
 
 uint32_t ui_face_count(void)               { return sizeof(s_faces) / sizeof(s_faces[0]); }
@@ -44,7 +43,6 @@ void ui_init(uint32_t theme)
     amp_hal_set_listener(hal_listener, NULL);
     ui_refresh_all();
     lv_screen_load(s_main);
-    s_faces[s_face]->refresh(UI_REFRESH_RECORD, true);   /* vinil izlazi iz omota */
 }
 
 void ui_theme_set(uint32_t theme)
@@ -59,20 +57,20 @@ void ui_theme_set(uint32_t theme)
     ui_refresh_all();
 }
 
-void ui_notify(uint32_t what, bool animate)
+void ui_notify(uint32_t what)
 {
-    s_faces[s_face]->refresh(what, animate);
+    s_faces[s_face]->refresh(what);
     if(what & UI_REFRESH_TONE) ui_settings_refresh();
 }
 
 void ui_refresh_all(void)
 {
-    ui_notify(UI_REFRESH_ALL, false);
+    ui_notify(UI_REFRESH_ALL);
 }
 
 void ui_refresh_volume(void)
 {
-    ui_notify(UI_REFRESH_VOLUME, false);
+    ui_notify(UI_REFRESH_VOLUME);
 }
 
 /* Bez klizanja ekrana: presporo je za ESP32-S3 (crta oba ekrana u svakom kadru),
@@ -103,7 +101,6 @@ void ui_fmt_balance(char * buf, size_t len, int32_t bal, bool short_form)
     else snprintf(buf, len, short_form ? "D%d" : "Desno %d", (int)bal);
 }
 
-void ui_dev_open_record_picker(void) { ui_record_picker_open(lv_screen_active()); }
 void ui_dev_open_source_picker(void) { ui_source_picker_open(lv_screen_active()); }
 void ui_dev_open_theme_picker(void)  { ui_theme_picker_open(lv_screen_active()); }
 void ui_dev_close_overlays(void)     { ui_overlay_close_all(lv_screen_active()); }

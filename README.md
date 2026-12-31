@@ -3,7 +3,7 @@
 Pravi LVGL program (C, LVGL v9.2.2) koji se na Mac-u pokreće kroz SDL simulator,
 u prozoru 1024 × 600. Ekran je vodoravni touchscreen od 5 inča. Sve kontrole rade mišem.
 
-![Glavni ekran](docs/screenshots/01_glavni_ekran.png)
+![Glavni ekran](docs/screenshots/01_vinyl.png)
 
 ## Pokretanje na macOS-u
 
@@ -50,7 +50,6 @@ Konfiguracija je u `.vscode/` (tasks, launch, preporučene ekstenzije).
 |---|---|---|
 | Jačina | povlačenje luka, dugmad − / + (drži za brže) | ↑ ↓ ← →, + −, točkić miša |
 | Mute | dugme „Mute” | M |
-| Izbor ploče | klik na omot ili „Promeni ploču” | |
 | Izvor | klik na „PHONO Gramofon” gore levo | |
 | Podešavanje tona | zupčanik gore desno ili sažetak „BAS · VISOKI · BALANS” | |
 
@@ -60,13 +59,13 @@ Svaka promena ispisuje u terminalu šta bi išlo ka elektronici, npr. `[HAL-SIM]
 
 - **Glavni ekran:** omot sa vinilom koji izviruje, naziv albuma i izvođač, analogna skala
   jačine (0–100) sa velikim brojem, − / +, Mute, izabrani izvor i sažetak tona.
-  Pozadina dobija topli sjaj u boji izabrane ploče.
-- **Izbor ploče:** 4 demo ploče. To je simulacija budućeg ručnog izbora, jer gramofon ne šalje podatke.
+  Pozadina ima topli sjaj u boji ploče. Prikazana je jedna demo ploča, jer gramofon ne šalje podatke.
 - **Izvor:** „Phono · Gramofon” je stvarni ulaz. „Bluetooth” je odvojen pod
   „SAMO ZA DEMONSTRACIJU” i svuda nosi oznaku DEMO.
-- **Teme** (zupčanik → „Tema"): Vinyl, Retro radio, VU metri, Lampaš, Hi-fi 80-ih i Minimal.
-  Na ploči se izbor pamti, a promena teme kratko restartuje ploču (jačina i ostalo ostaju isti). Kazaljke i stubići pokazuju **podešenu jačinu**, ne muziku.
+- **Teme** (zupčanik → „Tema"): Vinyl i Lampaš (jačina na tri Nixie cevi).
+  Na ploči se izbor pamti, a promena teme kratko restartuje ploču (jačina i ostalo ostaju isti).
   Nova tema je jedan `src/ui/ui_face_*.c` i red u tabeli u `ui.c`.
+  Grana `sest-tema` čuva verziju sa šest tema i ručnim izborom ploče.
 - **Podešavanje tona:** bas, visoki tonovi (±10 dB) i balans (L 10 … D 10), dugme „Ravno”
   i kriva frekvencijskog odziva koja se menja dok pomeraš klizač.
 
@@ -84,7 +83,7 @@ pio run -t upload --upload-port COM9     # upis na ploču (menja postojeći prog
 pio device monitor                       # ispis
 ```
 
-Preko serijskog porta može i bez dodira: `0`-`5` bira temu, `b` meri brzinu crtanja.
+Preko serijskog porta može i bez dodira: `0`-`1` bira temu, `b` meri brzinu crtanja.
 
 Obična verzija 5 (800×480) nije podržana, samo **5B** (1024×600).
 
@@ -95,7 +94,7 @@ src/
   main.c              SDL prozor, miš, simulirane fizičke kontrole, --screenshot
   hal/amp_hal.h       JEDINI interfejs ka elektronici (jačina, mute, izvor, ton)
   hal/amp_hal_sim.c   simulacija: stanje u memoriji + ispis u terminal
-  app/records.[ch]    demo katalog ploča (ručni izbor)
+  app/records.[ch]    podaci o prikazanoj demo ploči
   ui/                 LVGL ekrani (ne znaju ništa o hardveru, samo amp_hal.h)
 assets/fonts, images  ugrađeni fontovi i slike (C nizovi)
 config/lv_conf.h      LVGL konfiguracija (RGB565, kao tipični ESP32 paneli)
@@ -114,7 +113,7 @@ Za stvarni uređaj se piše `amp_hal_esp32.c` sa istim funkcijama, a `ui/` ostaj
 | Jačina, mute | vrednost u memoriji (`amp_hal_sim.c`); ne kontroliše se nikakav čip |
 | Bas / visoki / balans | vrednost u memoriji; kriva na ekranu je *približan* prikaz (prelomi ~150 Hz i ~4 kHz su pretpostavka) |
 | Izbor izvora | Phono je jedini planirani ulaz; **Bluetooth je samo demonstracija** promene izvora |
-| Podaci o ploči i omoti | 4 izmišljena albuma i originalni omoti generisani skriptom; izbor je ručni |
+| Podaci o ploči i omoti | jedan izmišljen album i originalan omot generisan skriptom |
 | Fizičke kontrole | tastatura i točkić miša glume enkoder i taster |
 | Čuvanje podešavanja | ne postoji; posle restarta sve se vraća na početne vrednosti |
 

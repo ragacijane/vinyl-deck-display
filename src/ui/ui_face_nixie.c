@@ -14,10 +14,12 @@ static const lv_image_dsc_t * const s_glow[] = { DIGITS(GLOW) };
 #define TUBE_W  180
 #define TUBE_H  310
 #define TUBE_Y  86
-#define TUBE_X(i) (UI_W / 2 - TUBE_W / 2 + ((i) - 1) * 216)
+#define TUBE_X(i) (UI_W / 2 - TUBE_W / 2 + ((i) - 1) * 216)   /* 216 = 4 * 54: isti dithering u sve tri cevi */
+#define IMG_X(i)  (TUBE_X(i) + (TUBE_W - IMG_W) / 2)
+#define IMG_Y     (TUBE_Y + 45)
 
 static struct {
-    lv_obj_t * core[3], * glow[3], * slider, * title, * artist, * source, * mute;
+    lv_obj_t * digit[3], * slider, * title, * artist, * source, * mute;
     int shown[3];
 } n;
 
@@ -62,14 +64,41 @@ static void paint(void)
     }
 }
 
-static lv_obj_t * digit(lv_obj_t * scr, int i, uint32_t color)
+/* Cifre se jednom spoje sa pozadinom cevi (sjaj + nit), pa je promena jacine
+ * obicno kopiranje umesto mesanja dva providna sloja u svakom kadru. */
+static lv_image_dsc_t s_cell[10];
+
+static void render_cells(void)
 {
-    lv_obj_t * o = lv_image_create(scr);
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_pos(o, TUBE_X(i) + (TUBE_W - IMG_W) / 2, TUBE_Y + 45);
-    lv_obj_set_style_image_recolor(o, UI_COL(color), 0);
-    lv_obj_set_style_image_recolor_opa(o, LV_OPA_COVER, 0);
-    return o;
+    static uint16_t * buf;
+    const uint16_t * bg = ui_backdrop_px();
+    if(!bg) return;
+    if(!buf) buf = lv_malloc(10 * IMG_W * IMG_H * 2);
+    if(!buf) { LV_LOG_WARN("nema memorije za cifre"); return; }
+    static const int32_t glow[3] = { 0xFF, 0x5A, 0x14 }, core[3] = { 0xFF, 0xC2, 0x7A };
+    for(int k = 0; k < 10; k++) {
+        uint16_t * out = buf + k * IMG_W * IMG_H;
+        for(int32_t y = 0; y < IMG_H; y++) {
+            for(int32_t x = 0; x < IMG_W; x++) {
+                uint16_t b = bg[(IMG_Y + y) * UI_W + IMG_X(0) + x];
+                int32_t ag = s_glow[k]->data[y * IMG_W + x], ac = s_core[k]->data[y * IMG_W + x];
+                /* niski bitovi ostaju 0, pa ui_px gde nema svetla vraca istu boju */
+                int32_t c[3] = { (b >> 11) << 3, ((b >> 5) & 0x3F) << 2, (b & 0x1F) << 3 };
+                for(int i = 0; i < 3; i++) {
+                    c[i] += (glow[i] - c[i]) * ag / 255;
+                    c[i] += (core[i] - c[i]) * ac / 255;
+                }
+                out[y * IMG_W + x] = ui_px(IMG_X(0) + x, IMG_Y + y, c[0], c[1], c[2]);
+            }
+        }
+        s_cell[k].header.magic = LV_IMAGE_HEADER_MAGIC;
+        s_cell[k].header.cf = LV_COLOR_FORMAT_RGB565;
+        s_cell[k].header.w = IMG_W;
+        s_cell[k].header.h = IMG_H;
+        s_cell[k].header.stride = IMG_W * 2;
+        s_cell[k].data_size = IMG_W * IMG_H * 2;
+        s_cell[k].data = (const uint8_t *)out;
+    }
 }
 
 static lv_obj_t * create(void)
@@ -78,11 +107,13 @@ static lv_obj_t * create(void)
     ui_style_screen(scr);
     lv_obj_set_style_bg_color(scr, UI_COL(0x0D0B0C), 0);
     paint();
+    render_cells();
     ui_backdrop_commit(ui_backdrop_create(scr));
 
     for(int i = 0; i < 3; i++) {
-        n.glow[i] = digit(scr, i, 0xFF5A14);
-        n.core[i] = digit(scr, i, 0xFFC27A);
+        n.digit[i] = lv_image_create(scr);
+        lv_obj_remove_flag(n.digit[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_pos(n.digit[i], IMG_X(i), IMG_Y);
         n.shown[i] = -2;
     }
 
@@ -98,18 +129,18 @@ static lv_obj_t * create(void)
     ui_act_settings(g);
 
     n.slider = ui_face_slider(scr, 72, 478, UI_W - 144, 0x33231C, 0xE8701E, 0xFFC27A);
-    ui_act_step(ui_face_button(scr, &dark, 52, 514, 150, 64, "\xE2\x88\x92", &ui_font_inter_40_light), -1);
-    ui_act_step(ui_face_button(scr, &dark, 214, 514, 150, 64, "+", &ui_font_inter_40_light), 1);
-    n.mute = ui_face_button(scr, &dark, 437, 514, 150, 64, "Mute", f);
+    /* cetiri ista dugmeta od ivice do ivice */
+#define BTN_X(i) (52 + (i) * (218 + 16))
+    ui_act_step(ui_face_button(scr, &dark, BTN_X(0), 514, 218, 64, "\xE2\x88\x92", &ui_font_inter_40_light), -1);
+    ui_act_step(ui_face_button(scr, &dark, BTN_X(1), 514, 218, 64, "+", &ui_font_inter_40_light), 1);
+    n.mute = ui_face_button(scr, &dark, BTN_X(2), 514, 218, 64, "Mute", f);
     ui_act_mute(n.mute);
-    ui_act_sources(ui_face_button(scr, &dark, 660, 514, 150, 64, "Izvor", f));
-    ui_act_records(ui_face_button(scr, &dark, 822, 514, 150, 64, "Ploča", f));
+    ui_act_sources(ui_face_button(scr, &dark, BTN_X(3), 514, 218, 64, "Izvor", f));
     return scr;
 }
 
-static void refresh(uint32_t what, bool animate)
+static void refresh(uint32_t what)
 {
-    LV_UNUSED(animate);
     const amp_state_t * st = amp_hal_get_state();
     if(what & UI_REFRESH_VOLUME) {
         int32_t vol = st->volume;
@@ -117,22 +148,19 @@ static void refresh(uint32_t what, bool animate)
         for(int i = 0; i < 3; i++) {
             if(d[i] == n.shown[i]) continue;
             n.shown[i] = d[i];
-            ui_set_hidden(n.core[i], d[i] < 0);
-            ui_set_hidden(n.glow[i], d[i] < 0);
-            if(d[i] < 0) continue;
-            lv_image_set_src(n.core[i], s_core[d[i]]);
-            lv_image_set_src(n.glow[i], s_glow[d[i]]);
+            bool off = d[i] < 0 || !s_cell[0].data;
+            ui_set_hidden(n.digit[i], off);
+            if(!off) lv_image_set_src(n.digit[i], &s_cell[d[i]]);
         }
         if(lv_slider_get_value(n.slider) != vol) lv_slider_set_value(n.slider, vol, LV_ANIM_OFF);
     }
     if(what & UI_REFRESH_MUTE) {
         lv_obj_set_state(n.mute, LV_STATE_CHECKED, st->muted);
         for(int i = 0; i < 3; i++) {
-            lv_obj_set_style_image_opa(n.core[i], st->muted ? LV_OPA_30 : LV_OPA_COVER, 0);
-            lv_obj_set_style_image_opa(n.glow[i], st->muted ? LV_OPA_20 : LV_OPA_COVER, 0);
+            lv_obj_set_style_image_opa(n.digit[i], st->muted ? LV_OPA_30 : LV_OPA_COVER, 0);
         }
     }
-    if(what & (UI_REFRESH_SOURCE | UI_REFRESH_RECORD)) {
+    if(what & UI_REFRESH_SOURCE) {
         lv_label_set_text(n.source, ui_source_name());
         lv_label_set_text_fmt(n.title, "%s  ·  %s", ui_now_title(), ui_now_artist());
     }

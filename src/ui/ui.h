@@ -1,6 +1,6 @@
 /**
  * ui.h - javni interfejs korisnickog interfejsa
- * UI zna samo za amp_hal.h (stanje uredjaja) i records.h (katalog ploca).
+ * UI zna samo za amp_hal.h (stanje uredjaja) i records.h (podaci o ploci).
  */
 #ifndef UI_PUBLIC_H
 #define UI_PUBLIC_H
@@ -20,7 +20,6 @@ void ui_refresh_all(void);
 void ui_refresh_volume(void);
 
 /* Pomocne funkcije za automatske snimke ekrana (--screenshot). */
-void ui_dev_open_record_picker(void);
 void ui_dev_open_source_picker(void);
 void ui_dev_open_theme_picker(void);
 void ui_dev_close_overlays(void);

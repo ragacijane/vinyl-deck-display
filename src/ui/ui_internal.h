@@ -13,7 +13,6 @@ enum {
     UI_REFRESH_MUTE   = 1 << 1,
     UI_REFRESH_SOURCE = 1 << 2,
     UI_REFRESH_TONE   = 1 << 3,
-    UI_REFRESH_RECORD = 1 << 4,
     UI_REFRESH_ALL    = 0xFF,
 };
 
@@ -22,13 +21,12 @@ lv_obj_t * ui_settings_create(void);
 void       ui_settings_refresh(void);
 
 /* ui_pickers.c */
-void       ui_record_picker_open(lv_obj_t * scr);
 void       ui_source_picker_open(lv_obj_t * scr);
 void       ui_theme_picker_open(lv_obj_t * scr);
 void       ui_overlay_close_all(lv_obj_t * scr);
 
 /* ui.c - zajednicko */
-void       ui_notify(uint32_t what, bool animate);    /* osvezi sve ekrane */
+void       ui_notify(uint32_t what);    /* osvezi sve ekrane */
 void       ui_fmt_signed(char * buf, size_t len, int32_t v, const char * unit);
 void       ui_fmt_balance(char * buf, size_t len, int32_t bal, bool short_form);
 

@@ -13,11 +13,10 @@ typedef struct {
     const char * name;
     uint32_t     bg, fg, accent;                     /* slicica u izboru teme */
     lv_obj_t * (*create)(void);
-    void       (*refresh)(uint32_t what, bool animate);
+    void       (*refresh)(uint32_t what);
 } ui_face_t;
 
-extern const ui_face_t ui_face_vinyl, ui_face_radio, ui_face_vu,
-                       ui_face_nixie, ui_face_eighties, ui_face_minimal;
+extern const ui_face_t ui_face_vinyl, ui_face_nixie;
 
 uint32_t          ui_face_count(void);
 const ui_face_t * ui_face_get(uint32_t i);
@@ -44,14 +43,6 @@ static inline uint16_t ui_px(int32_t x, int32_t y, int32_t r, int32_t g, int32_t
     return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
 }
 
-/* pseudo-slucajni sum 0..255, isti pri svakom crtanju */
-static inline int32_t ui_noise(uint32_t x, uint32_t y)
-{
-    uint32_t h = x * 374761393u + y * 668265263u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    return (int32_t)((h ^ (h >> 16)) & 0xFF);
-}
-
 /* ---------------------------------------------------------------- kontrole */
 typedef struct {
     uint32_t bg, bg_on, fg, fg_on, border;
@@ -64,17 +55,12 @@ lv_obj_t * ui_face_button(lv_obj_t * scr, const ui_btn_look_t * look, int32_t x,
 void ui_act_step(lv_obj_t * btn, int32_t step);
 void ui_act_mute(lv_obj_t * btn);
 void ui_act_sources(lv_obj_t * btn);
-void ui_act_records(lv_obj_t * btn);
 void ui_act_settings(lv_obj_t * btn);
 
-/* nevidljiva povrsina: prevlacenje levo-desno menja jacinu 0..100 */
-lv_obj_t * ui_drag_area(lv_obj_t * scr, int32_t x, int32_t y, int32_t w, int32_t h);
 lv_obj_t * ui_face_slider(lv_obj_t * scr, int32_t x, int32_t y, int32_t w,
                           uint32_t track, uint32_t fill, uint32_t knob);
 lv_obj_t * ui_plain_rect(lv_obj_t * parent, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color);
 
-/* jacina po kanalu posle balansa i mute-a, 0..100 */
-void         ui_level_lr(int32_t * l, int32_t * r);
 const char * ui_source_name(void);                   /* "PHONO" / "BLUETOOTH DEMO" */
 const char * ui_now_title(void);
 const char * ui_now_artist(void);

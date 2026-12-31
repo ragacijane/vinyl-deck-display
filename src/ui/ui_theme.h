@@ -28,7 +28,6 @@
 LV_FONT_DECLARE(ui_font_inter_16);        /* nadnaslovi, meta podaci */
 LV_FONT_DECLARE(ui_font_inter_20);        /* osnovni tekst */
 LV_FONT_DECLARE(ui_font_inter_22_med);    /* dugmad */
-LV_FONT_DECLARE(ui_font_inter_28);
 LV_FONT_DECLARE(ui_font_inter_40_light);  /* vrednosti tona */
 LV_FONT_DECLARE(ui_font_inter_80_light);  /* jacina (samo cifre) */
 LV_FONT_DECLARE(ui_font_playfair_32);     /* naslovi ekrana */

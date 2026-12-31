@@ -78,31 +78,6 @@ def finish(img):
 
 # ---------------------------------------------------------------- omoti
 
-def cover_blue_hour():
-    W = S * SS
-    img = vgrad(W, W, [(0, (14, 24, 46)), (0.6, (24, 52, 88)), (1, (10, 18, 34))])
-    d = ImageDraw.Draw(img)
-    cream = (236, 226, 204)
-    # mesec
-    cx, cy, r = int(W * 0.62), int(W * 0.42), int(W * 0.26)
-    moon = Image.new("L", (W, W), 0)
-    ImageDraw.Draw(moon).ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
-    # horizontalne trake preko meseca (kao klavijatura / zaluzine)
-    stripes = Image.new("L", (W, W), 255)
-    sd = ImageDraw.Draw(stripes)
-    for i in range(9):
-        y0 = cy + int(r * 0.05) + i * int(r * 0.13)
-        sd.rectangle((0, y0, W, y0 + int(r * 0.045 + i * 1.6)), fill=0)
-    mask = Image.fromarray(np.minimum(np.asarray(moon), np.asarray(stripes)))
-    img.paste(Image.new("RGB", (W, W), cream), (0, 0), mask)
-    # tanke linije
-    gold = (201, 160, 92)
-    d.line((int(W * 0.08), int(W * 0.78), int(W * 0.92), int(W * 0.78)), fill=gold, width=2 * SS)
-    spaced(d, (int(W * 0.08), int(W * 0.08)), "KVARTET MARLOW", font("Inter-Medium.ttf", 13), cream, 3)
-    d.text((int(W * 0.08), int(W * 0.80)), "Plavi sat", font=font("Playfair-Italic.ttf", 36), fill=cream)
-    return finish(img)
-
-
 def cover_danube():
     W = S * SS
     img = vgrad(W, W, [(0, (38, 12, 22)), (0.45, (150, 52, 34)), (0.62, (236, 150, 66)),
@@ -128,62 +103,6 @@ def cover_danube():
     cream = (250, 232, 208)
     spaced(d, (int(W * 0.08), int(W * 0.08)), "ORKESTAR TIHE REKE", font("Inter-Medium.ttf", 12), cream, 3)
     d.text((int(W * 0.08), int(W * 0.13)), "Ponoćni Dunav", font=font("Playfair-Regular.ttf", 34), fill=cream)
-    return finish(img)
-
-
-def cover_neon():
-    W = S * SS
-    img = Image.new("RGB", (W, W), (10, 8, 16))
-    d = ImageDraw.Draw(img)
-    # op-art koncentricni prstenovi sa pomerenim centrima
-    for i in range(22, 0, -1):
-        t = i / 22
-        r = int(W * 0.46 * t)
-        cx = int(W * 0.5 + (1 - t) * W * 0.12)
-        cy = int(W * 0.46 - (1 - t) * W * 0.05)
-        col = lerp((236, 64, 142), (38, 208, 206), 1 - t) if i % 2 == 0 else (10, 8, 16)
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col)
-    glow = img.filter(ImageFilter.GaussianBlur(18 * SS))
-    img = Image.blend(img, glow, 0.35)
-    # tamna traka pri dnu da bi tekst bio citljiv
-    a = np.asarray(img).astype(np.float32)
-    fade = np.clip((np.arange(W) / W - 0.62) / 0.16, 0, 1) ** 1.5 * 0.85
-    a *= (1 - fade)[:, None, None]
-    img = Image.fromarray(a.astype(np.uint8))
-    d = ImageDraw.Draw(img)
-    white = (238, 236, 244)
-    spaced(d, (int(W * 0.08), int(W * 0.86)), "SINTIJA VEKTOR", font("Inter-Medium.ttf", 12), white, 4)
-    d.text((int(W * 0.08), int(W * 0.74)), "Neonski puls", font=font("Inter-Light.ttf", 30), fill=white)
-    return finish(img)
-
-
-def cover_autumn():
-    W = S * SS
-    img = vgrad(W, W, [(0, (22, 40, 32)), (1, (12, 24, 20))])
-    d = ImageDraw.Draw(img)
-    gold = (206, 170, 102)
-    cream = (234, 224, 200)
-    m = int(W * 0.06)
-    d.rectangle((m, m, W - m, W - m), outline=gold, width=2 * SS)
-    d.rectangle((m + 6 * SS, m + 6 * SS, W - m - 6 * SS, W - m - 6 * SS), outline=gold, width=1 * SS)
-    # stilizovane orguljske cevi / lisce: vertikalni stubovi sa lukovima
-    n = 11
-    bw = int(W * 0.045)
-    x0 = int(W * 0.5 - (n * bw * 1.6) / 2)
-    for i in range(n):
-        h = int(W * (0.18 + 0.22 * math.sin(math.pi * (i + 0.5) / n)))
-        x = int(x0 + i * bw * 1.6)
-        yb = int(W * 0.66)
-        col = lerp((176, 92, 44), (214, 160, 72), i / (n - 1))
-        d.rounded_rectangle((x, yb - h, x + bw, yb), radius=bw // 2, fill=col)
-    d.line((int(W * 0.18), int(W * 0.68), int(W * 0.82), int(W * 0.68)), fill=gold, width=2 * SS)
-    f = font("Playfair-Regular.ttf", 30)
-    t = "Jesenja svita"
-    d.text(((W - d.textlength(t, font=f)) / 2, int(W * 0.72)), t, font=f, fill=cream)
-    f2 = font("Inter-Medium.ttf", 11)
-    t2 = "KAMERNI ANSAMBL OPUS 7"
-    tw = sum(d.textlength(c, font=f2) + 3 * SS for c in t2)
-    spaced(d, ((W - tw) / 2, int(W * 0.84)), t2, f2, gold, 3)
     return finish(img)
 
 
@@ -285,10 +204,7 @@ const lv_image_dsc_t {name} = {{
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(PREVIEW, exist_ok=True)
-    write_c(cover_blue_hour(), "img_cover_blue_hour", "RGB565")
     write_c(cover_danube(), "img_cover_danube", "RGB565")
-    write_c(cover_neon(), "img_cover_neon", "RGB565")
-    write_c(cover_autumn(), "img_cover_autumn", "RGB565")
     write_c(vinyl(S), "img_vinyl", "ARGB8888")
     for n in range(10):
         core, halo = nixie(str(n))

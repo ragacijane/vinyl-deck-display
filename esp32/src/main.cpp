@@ -4,8 +4,8 @@
  * Zamenjuje src/main.c (SDL). Pojacalo je i ovde SIMULIRANO (amp_hal_sim.c):
  * nijedan GPIO osim ekrana, dodira i njihovog I2C ekspandera se ne koristi.
  *
- * LVGL crta direktno u dva frame buffera (PSRAM), koji se menjaju na kraju
- * kadra, pa nema cepanja slike.
+ * Slika za ekran je u PSRAM-u i ekran je stalno cita. Zato LVGL crta u internom
+ * RAM-u, a u PSRAM ide samo gotov rezultat: manje opterecenja, manje treperenja.
  */
 #include <Arduino.h>
 #include <Preferences.h>
@@ -15,7 +15,6 @@
 
 extern "C" {
 #include "amp_hal.h"
-#include "records.h"
 #include "ui.h"
 }
 
@@ -23,9 +22,11 @@ using namespace esp_panel::board;
 using namespace esp_panel::drivers;
 
 static constexpr int BOUNCE_LINES = 20;     /* 600 / 20 = 30 delova: mora biti paran broj */
+static constexpr int DRAW_LINES = 32;       /* bafer za crtanje: 1024 x 32 x 2 = 64 KB */
 static constexpr uint32_t UI_TASK_STACK = 16 * 1024;
 
-static TaskHandle_t s_ui_task;
+static uint16_t * s_fb;                     /* slika koju ekran prikazuje */
+static int s_width;
 static uint32_t s_frames;
 static uint32_t s_slowest_ms;
 
@@ -66,25 +67,15 @@ static void lvgl_log_cb(lv_log_level_t level, const char * text)
     log_text(text);
 }
 
-IRAM_ATTR static bool on_frame_done(void * user)
-{
-    LV_UNUSED(user);
-    BaseType_t yield = pdFALSE;
-    if(s_ui_task) vTaskNotifyGiveFromISR(s_ui_task, &yield);
-    return yield == pdTRUE;
-}
-
+/* LVGL crta u mali bafer u internom RAM-u, a gotov deo se ovde prepise u sliku
+ * (PSRAM). Ekran istu sliku cita kroz isti kes, pa ne treba upis kesa. */
 static void flush_cb(lv_display_t * disp, const lv_area_t * area, uint8_t * px)
 {
-    LV_UNUSED(area);
-    if(lv_display_flush_is_last(disp)) {
-        auto * lcd = static_cast<LCD *>(lv_display_get_user_data(disp));
-        lcd->switchFrameBufferTo(px);
-        /* stari bafer sme da se menja tek kad je novi poceo da se prikazuje */
-        ulTaskNotifyTake(pdTRUE, 0);
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
-        s_frames++;
-    }
+    const int32_t w = lv_area_get_width(area);
+    auto * src = reinterpret_cast<const uint16_t *>(px);
+    uint16_t * dst = s_fb + area->y1 * s_width + area->x1;
+    for(int32_t y = area->y1; y <= area->y2; y++, src += w, dst += s_width) memcpy(dst, src, w * 2);
+    if(lv_display_flush_is_last(disp)) s_frames++;
     lv_display_flush_ready(disp);
 }
 
@@ -114,7 +105,6 @@ static void touch_cb(lv_indev_t * indev, lv_indev_data_t * data)
 struct Carry {
     uint32_t    magic;
     uint32_t    theme;
-    uint32_t    record;
     amp_state_t amp;
 };
 static constexpr uint32_t CARRY_MAGIC = 0x5EC7DEC4;
@@ -145,7 +135,6 @@ static void load_settings(void)
 static void restore_state(void)
 {
     if(!s_carried) return;
-    records_select(s_carry.record);
     amp_hal_set_source(s_carry.amp.source);
     amp_hal_set_volume(s_carry.amp.volume);
     amp_hal_set_mute(s_carry.amp.muted);
@@ -157,7 +146,6 @@ static void restore_state(void)
 static void change_theme(uint32_t theme)
 {
     s_carry.theme = theme;
-    s_carry.record = records_selected_index();
     s_carry.amp = *amp_hal_get_state();
     s_carry.magic = CARRY_MAGIC;
     say("[TEMA] %u, restart\n", (unsigned)theme);
@@ -168,7 +156,7 @@ static void change_theme(uint32_t theme)
 }
 
 /* Provera sa racunara, bez dodira (USB serijski port):
- *   0-5  izaberi temu       b  prodji jacinu 0-100-0 i izmeri brzinu crtanja */
+ *   0-1  izaberi temu       b  prodji jacinu 0-100-0 i izmeri brzinu crtanja */
 static void serial_commands(void)
 {
     if(!Serial.available()) return;
@@ -202,7 +190,7 @@ static bool start_display(void)
     if(!board->init()) { say("[GRESKA] board init\n"); return false; }
     LCD * lcd = board->getLCD();
     if(!lcd) { say("[GRESKA] nema ekrana\n"); return false; }
-    lcd->configFrameBufferNumber(2);
+    lcd->configFrameBufferNumber(1);
     static_cast<BusRGB *>(lcd->getBus())->configRGB_BounceBufferSize(lcd->getFrameWidth() * BOUNCE_LINES);
     if(!board->begin()) { say("[GRESKA] board begin\n"); return false; }
 
@@ -214,20 +202,19 @@ static bool start_ui(void)
     Board * board = s_board;
     LCD * lcd = board->getLCD();
     const int w = lcd->getFrameWidth(), h = lcd->getFrameHeight();
-    void * fb0 = lcd->getFrameBufferByIndex(0);
-    void * fb1 = lcd->getFrameBufferByIndex(1);
-    if(!fb0 || !fb1) { say("[GRESKA] frame bufferi\n"); return false; }
+    s_width = w;
+    s_fb = static_cast<uint16_t *>(lcd->getFrameBufferByIndex(0));
+    const size_t draw_size = w * DRAW_LINES * 2;
+    void * draw = heap_caps_malloc(draw_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if(!s_fb || !draw) { say("[GRESKA] baferi za sliku\n"); return false; }
     say("[OK] ekran %dx%d\n", w, h);
 
     lv_init();
     lv_log_register_print_cb(lvgl_log_cb);
     lv_tick_set_cb([]() -> uint32_t { return millis(); });
     lv_display_t * disp = lv_display_create(w, h);
-    lv_display_set_user_data(disp, lcd);
     lv_display_set_flush_cb(disp, flush_cb);
-    /* fb0 se prikazuje prvi, pa LVGL pocinje crtanje u fb1 */
-    lv_display_set_buffers(disp, fb1, fb0, w * h * 2, LV_DISPLAY_RENDER_MODE_DIRECT);
-    lcd->attachRefreshFinishCallback(on_frame_done);
+    lv_display_set_buffers(disp, draw, nullptr, draw_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
 
     Touch * touch = board->getTouch();
     if(touch) {
@@ -244,7 +231,7 @@ static bool start_ui(void)
     ui_theme_on_change(change_theme);
     ui_init(s_theme);
     say("[OK] UI spreman, slobodno: interni RAM %u, PSRAM %u\n",
-                  (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getFreePsram());
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)ESP.getFreePsram());
     return true;
 }
 
@@ -274,7 +261,7 @@ static void ui_task(void *)
 
 static void boot_task(void *)
 {
-    if(start_display()) xTaskCreatePinnedToCore(ui_task, "ui", UI_TASK_STACK, nullptr, 2, &s_ui_task, 1);
+    if(start_display()) xTaskCreatePinnedToCore(ui_task, "ui", UI_TASK_STACK, nullptr, 2, nullptr, 1);
     else say("[GRESKA] ekran nije pokrenut\n");
     vTaskDelete(nullptr);
 }

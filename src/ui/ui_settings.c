@@ -78,7 +78,7 @@ static void slider_cb(lv_event_t * e)
         case CTL_BALANCE: amp_hal_set_balance(v); break;
         default: break;
     }
-    ui_notify(UI_REFRESH_TONE, false);
+    ui_notify(UI_REFRESH_TONE);
 }
 
 static void back_cb(lv_event_t * e)
@@ -93,7 +93,7 @@ static void flat_cb(lv_event_t * e)
     amp_hal_set_bass(0);
     amp_hal_set_treble(0);
     amp_hal_set_balance(0);
-    ui_notify(UI_REFRESH_TONE, false);
+    ui_notify(UI_REFRESH_TONE);
 }
 
 static void theme_cb(lv_event_t * e)
@@ -202,9 +202,6 @@ static void create_control(lv_obj_t * scr, ctl_t ctl, int32_t x, const char * na
     lv_obj_set_style_bg_color(sl, UI_COL(UI_C_ACCENT), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(sl, UI_COL(UI_C_TEXT), LV_PART_KNOB);
     lv_obj_set_style_pad_all(sl, 11, LV_PART_KNOB);
-    lv_obj_set_style_shadow_width(sl, 13, LV_PART_KNOB);
-    lv_obj_set_style_shadow_color(sl, lv_color_black(), LV_PART_KNOB);
-    lv_obj_set_style_shadow_opa(sl, LV_OPA_60, LV_PART_KNOB);
     lv_obj_add_event_cb(sl, slider_cb, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)ctl);
 
     /* oznaka sredine (0) */
