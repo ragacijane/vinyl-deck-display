@@ -217,6 +217,25 @@ def vinyl(size=300):
     return img
 
 
+# ---------------------------------------------------------------- Nixie cifre
+
+def nixie(ch, w=140, h=230):
+    """Vraca (nit, sjaj) kao alfa slike; boju dodaje LVGL (image_recolor)."""
+    f = ImageFont.truetype(os.path.join(FONTS, "Inter-ExtraLight.ttf"), 215 * SS)
+    core = Image.new("L", (w * SS, h * SS), 0)
+    ImageDraw.Draw(core).text((w * SS // 2, h * SS // 2), ch, font=f, fill=255, anchor="mm",
+                              stroke_width=SS, stroke_fill=255)
+    core = core.resize((w, h), Image.LANCZOS)
+    c = np.asarray(core).astype(np.float32)
+    near = np.asarray(core.filter(ImageFilter.GaussianBlur(4))).astype(np.float32)
+    far = np.asarray(core.filter(ImageFilter.GaussianBlur(13))).astype(np.float32)
+    g = np.clip(near * 1.1 + far * 1.3, 0, 235)
+    # sjaj se gasi ka ivici slike da se ne vidi pravougaonik
+    y, x = np.mgrid[0:h, 0:w]
+    edge = np.clip(np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)) / 14.0, 0, 1)
+    return Image.fromarray(c.astype(np.uint8)), Image.fromarray((g * edge).astype(np.uint8))
+
+
 # ---------------------------------------------------------------- LVGL izvoz
 
 def write_c(img, name, fmt):
@@ -271,3 +290,7 @@ if __name__ == "__main__":
     write_c(cover_neon(), "img_cover_neon", "RGB565")
     write_c(cover_autumn(), "img_cover_autumn", "RGB565")
     write_c(vinyl(S), "img_vinyl", "ARGB8888")
+    for n in range(10):
+        core, halo = nixie(str(n))
+        write_c(core, f"img_nixie_core_{n}", "A8")
+        write_c(halo, f"img_nixie_glow_{n}", "A8")

@@ -8,6 +8,7 @@
  * kadra, pa nema cepanja slike.
  */
 #include <Arduino.h>
+#include <Preferences.h>
 #include <esp_display_panel.hpp>
 #include <lvgl.h>
 #include <stdarg.h>
@@ -25,6 +26,7 @@ static constexpr uint32_t UI_TASK_STACK = 16 * 1024;
 
 static TaskHandle_t s_ui_task;
 static uint32_t s_frames;
+static uint32_t s_slowest_ms;
 
 extern "C" void hal_log_printf(const char * fmt, ...)
 {
@@ -80,6 +82,48 @@ static void touch_cb(lv_indev_t * indev, lv_indev_data_t * data)
     data->point = last;
 }
 
+static void save_theme(uint32_t theme)
+{
+    Preferences prefs;
+    if(prefs.begin("deck", false)) {
+        prefs.putUInt("theme", theme);
+        prefs.end();
+    }
+    Serial.printf("[TEMA] %u\n", (unsigned)theme);
+}
+
+/* Provera sa racunara, bez dodira (USB serijski port):
+ *   0-5  izaberi temu       b  prodji jacinu 0-100-0 i izmeri brzinu crtanja */
+static void serial_commands(void)
+{
+    if(!Serial.available()) return;
+    int c = Serial.read();
+    if(c >= '0' && c < '0' + (int)ui_theme_count()) {
+        uint32_t t0 = millis();
+        ui_theme_set(c - '0');
+        ui_show_main();
+        lv_refr_now(nullptr);
+        Serial.printf("[TEST] tema %c za %lu ms, slobodno PSRAM %u\n", c,
+                      (unsigned long)(millis() - t0), (unsigned)ESP.getFreePsram());
+    }
+    else if(c == 'b') {
+        const int32_t before = amp_hal_get_state()->volume;
+        uint32_t worst = 0, t0 = millis();
+        for(int i = 0; i < 100; i++) {
+            uint32_t t = millis();
+            amp_hal_set_volume(i < 50 ? i * 2 : 200 - i * 2);
+            ui_refresh_volume();
+            lv_refr_now(nullptr);
+            worst = LV_MAX(worst, millis() - t);
+        }
+        uint32_t total = millis() - t0;
+        amp_hal_set_volume(before);
+        ui_refresh_volume();
+        Serial.printf("[TEST] tema %u: %.1f kadrova/s, najsporiji %lu ms\n",
+                      (unsigned)ui_theme_current(), 100000.0f / total, (unsigned long)worst);
+    }
+}
+
 static bool start_all(void)
 {
     auto * board = new Board();
@@ -117,7 +161,14 @@ static bool start_all(void)
     else Serial.println("[GRESKA] nema dodira");
 
     amp_hal_init();
-    ui_init();
+    Preferences prefs;
+    uint32_t theme = 0;
+    if(prefs.begin("deck", true)) {
+        theme = prefs.getUInt("theme", 0);
+        prefs.end();
+    }
+    ui_theme_on_change(save_theme);
+    ui_init(theme);
     Serial.printf("[OK] UI spreman, slobodno: interni RAM %u, PSRAM %u\n",
                   (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getFreePsram());
     return true;
@@ -131,12 +182,17 @@ static void ui_task(void *)
     }
     uint32_t last = millis();
     for(;;) {
+        uint32_t t0 = millis();
         uint32_t idle = lv_timer_handler();
+        s_slowest_ms = LV_MAX(s_slowest_ms, millis() - t0);
+        serial_commands();
         vTaskDelay(pdMS_TO_TICKS(LV_CLAMP(2, idle, 20)));
         if(millis() - last >= 5000) {
-            Serial.printf("[STAT] %.1f kadrova/s, stek %u, radi %lu s\n", s_frames / 5.0f,
+            Serial.printf("[STAT] %lu kadrova za 5 s, najsporiji %lu ms, stek %u, radi %lu s\n",
+                          (unsigned long)s_frames, (unsigned long)s_slowest_ms,
                           (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned long)(millis() / 1000));
             s_frames = 0;
+            s_slowest_ms = 0;
             last = millis();
         }
     }

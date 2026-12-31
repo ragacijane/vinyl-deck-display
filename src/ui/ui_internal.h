@@ -17,10 +17,6 @@ enum {
     UI_REFRESH_ALL    = 0xFF,
 };
 
-/* ui_main.c */
-lv_obj_t * ui_main_create(void);
-void       ui_main_refresh(uint32_t what, bool animate);
-
 /* ui_settings.c */
 lv_obj_t * ui_settings_create(void);
 void       ui_settings_refresh(void);
@@ -28,6 +24,7 @@ void       ui_settings_refresh(void);
 /* ui_pickers.c */
 void       ui_record_picker_open(lv_obj_t * scr);
 void       ui_source_picker_open(lv_obj_t * scr);
+void       ui_theme_picker_open(lv_obj_t * scr);
 void       ui_overlay_close_all(lv_obj_t * scr);
 
 /* ui.c - zajednicko */

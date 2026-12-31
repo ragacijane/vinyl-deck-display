@@ -6,6 +6,7 @@
  *
  * Opcije:
  *   --zoom N           uvecaj prozor N puta (npr. 2 na Retina ekranu)
+ *   --theme N          pocetna tema 0-5
  *   --screenshot DIR   napravi snimke ekrana (PPM) u DIR i izadji
  *
  * Tastatura / tockic misa glume FIZICKE kontrole buduceg uredjaja
@@ -129,9 +130,41 @@ static void make_screenshots(const char * dir)
     amp_hal_set_treble(-3);
     amp_hal_set_balance(-2);
     ui_refresh_all();
-    ui_show_settings(false);
+    ui_show_settings();
     run_for(300);
     save_ppm(dir, "06_podesavanje_tona");
+
+    ui_dev_open_theme_picker();
+    run_for(400);
+    save_ppm(dir, "07_izbor_teme");
+    ui_dev_close_overlays();
+
+    static const char * names[] = { "", "08_retro_radio", "09_vu_metri", "10_lampas", "11_hifi_80", "12_minimal" };
+    amp_hal_set_balance(-2);
+    records_select(0);
+    for(uint32_t i = 1; i < ui_theme_count(); i++) {
+        ui_theme_set(i);
+        amp_hal_set_volume(58);
+        amp_hal_set_mute(false);
+        ui_refresh_all();
+        ui_show_main();
+        run_for(300);
+        save_ppm(dir, names[i]);
+        amp_hal_set_volume(100);
+        amp_hal_set_mute(true);
+        ui_refresh_all();
+        run_for(200);
+        char muted[40];
+        snprintf(muted, sizeof muted, "x%s_mute", names[i]);
+        save_ppm(dir, muted);
+    }
+    /* povratak na prvu temu mora ponovo da popuni pozadinu */
+    ui_theme_set(0);
+    amp_hal_set_mute(false);
+    ui_refresh_all();
+    ui_show_main();
+    run_for(300);
+    save_ppm(dir, "x_opet_vinyl");
 }
 
 /* ---------------------------------------------------------------- main */
@@ -140,11 +173,13 @@ int main(int argc, char ** argv)
 {
     const char * shot_dir = NULL;
     int zoom = 1;
+    int theme = 0;
     for(int i = 1; i < argc; i++) {
         if(!strcmp(argv[i], "--screenshot") && i + 1 < argc) shot_dir = argv[++i];
         else if(!strcmp(argv[i], "--zoom") && i + 1 < argc) zoom = atoi(argv[++i]);
+        else if(!strcmp(argv[i], "--theme") && i + 1 < argc) theme = atoi(argv[++i]);
         else {
-            printf("Upotreba: %s [--zoom N] [--screenshot DIR]\n", argv[0]);
+            printf("Upotreba: %s [--zoom N] [--theme 0-5] [--screenshot DIR]\n", argv[0]);
             return 1;
         }
     }
@@ -162,7 +197,7 @@ int main(int argc, char ** argv)
     SDL_AddEventWatch(sdl_watch, NULL);
 
     amp_hal_init();
-    ui_init();
+    ui_init((uint32_t)theme);
 
     if(shot_dir) {
         make_screenshots(shot_dir);

@@ -1,5 +1,5 @@
 /**
- * ui_main.c - glavni ekran: omot + vinil, podaci o ploci, izvor, jacina, mute
+ * ui_face_vinyl.c - tema "Vinyl": omot + vinil, podaci o ploci, izvor, jacina, mute
  *
  * Raspored (1024 x 600):
  *   gore levo   izvor (Phono)              gore desno  sazetak tona + podesavanja
@@ -7,7 +7,7 @@
  *   desno gore  nadnaslov, naziv albuma, izvodjac, meta podaci
  *   desno dole  analogna skala + luk jacine, -, +, mute
  */
-#include "ui_internal.h"
+#include "ui_face.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -29,7 +29,6 @@ static struct {
     lv_obj_t * scr;
     lv_obj_t * backdrop;
     lv_obj_t * vinyl;
-    lv_obj_t * vinyl_label;
     lv_obj_t * cover;
     lv_obj_t * bt_panel;
     lv_obj_t * btn_record;
@@ -87,7 +86,7 @@ static void mute_cb(lv_event_t * e)
 static void open_settings_cb(lv_event_t * e)
 {
     LV_UNUSED(e);
-    ui_show_settings(true);
+    ui_show_settings();
 }
 
 static void open_records_cb(lv_event_t * e)
@@ -114,12 +113,13 @@ static void animate_record_in(void)
     lv_anim_init(&a);
     lv_anim_set_var(&a, m.vinyl);
     lv_anim_set_exec_cb(&a, anim_x_cb);
-    lv_anim_set_values(&a, COVER_X + 10, COVER_X + VINYL_OUT);
+    lv_anim_set_values(&a, 10 - COVER_SIZE, VINYL_OUT - COVER_SIZE);
     lv_anim_set_duration(&a, 700);
     lv_anim_set_delay(&a, 120);
     lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
     lv_anim_start(&a);
 
+#ifndef ARDUINO     /* pretapanje velikih slika je presporo za ESP32-S3 */
     /* omot i tekst se pojavljuju */
     lv_obj_t * fade[] = { m.cover, m.info };
     for(size_t i = 0; i < sizeof(fade) / sizeof(fade[0]); i++) {
@@ -131,12 +131,11 @@ static void animate_record_in(void)
         lv_anim_set_delay(&a, i * 80);
         lv_anim_start(&a);
     }
+#endif
 }
 
 /* ================================================================ pozadina */
 
-#define BD_W        1024
-#define BD_H        600
 #define GLOW_X      (COVER_X + COVER_SIZE / 2 + 50)
 #define GLOW_Y      (COVER_Y + COVER_SIZE / 2)
 #define GLOW_R      400
@@ -153,68 +152,41 @@ static int32_t shadow_1d(int32_t p, int32_t from)
 }
 
 /* Na ESP32 bi se uvecan, providan sjaj i senka preracunavali pri svakom
- * pomeranju jacine. Zato se jednom upisu u RGB565 sliku (oko 1,2 MB PSRAM-a),
- * a posle se samo kopiraju. Dithering ublazava stepenice u tamnim tonovima. */
+ * pomeranju jacine. Zato se jednom upisu u pozadinu, a posle se samo kopiraju. */
+static uint32_t s_drawn_accent;
+static int      s_drawn_shadow = -1;    /* -1 = pozadinu je popunila druga tema */
+
 static void backdrop_render(uint32_t accent, bool with_shadow)
 {
-    static uint16_t * px;
     static uint8_t * glow;      /* sjaj ne zavisi od boje, racuna se jednom */
-    static lv_image_dsc_t dsc;
-    static uint32_t last_accent;
-    static bool last_shadow;
-
-    if(px && last_accent == accent && last_shadow == with_shadow) return;
-    if(!px) {
-        px = lv_malloc(BD_W * BD_H * 2);
-        glow = lv_malloc(BD_W * BD_H);
-        if(!px || !glow) {      /* bez memorije: ostaje jednobojna pozadina */
-            lv_free(px);
-            lv_free(glow);
-            px = NULL;
-            glow = NULL;
-            LV_LOG_WARN("nema memorije za pozadinu");
-            return;
-        }
-        for(int32_t y = 0; y < BD_H; y++) {
-            for(int32_t x = 0; x < BD_W; x++) {
+    uint16_t * px = ui_backdrop_px();
+    if(!px || (s_drawn_accent == accent && s_drawn_shadow == (int)with_shadow)) return;
+    if(!glow) {
+        glow = lv_malloc(UI_W * UI_H);
+        if(!glow) return;       /* bez memorije: ostaje jednobojna pozadina */
+        for(int32_t y = 0; y < UI_H; y++) {
+            for(int32_t x = 0; x < UI_W; x++) {
                 float dx = x - GLOW_X, dy = y - GLOW_Y;
                 float t = 1.0f - sqrtf(dx * dx + dy * dy) / GLOW_R;
-                glow[y * BD_W + x] = t > 0 ? (uint8_t)(t * t * GLOW_OPA + 0.5f) : 0;
+                glow[y * UI_W + x] = t > 0 ? (uint8_t)(t * t * GLOW_OPA + 0.5f) : 0;
             }
         }
-        dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-        dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-        dsc.header.w = BD_W;
-        dsc.header.h = BD_H;
-        dsc.header.stride = BD_W * 2;
-        dsc.data_size = BD_W * BD_H * 2;
-        dsc.data = (const uint8_t *)px;
     }
-
-    static const uint8_t bayer[4][4] = {
-        {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}
-    };
     const int32_t bg[3] = { (UI_C_BG_TOP >> 16) & 0xFF, (UI_C_BG_TOP >> 8) & 0xFF, UI_C_BG_TOP & 0xFF };
     const int32_t ac[3] = { (accent >> 16) & 0xFF, (accent >> 8) & 0xFF, accent & 0xFF };
-    for(int32_t y = 0; y < BD_H; y++) {
+    for(int32_t y = 0; y < UI_H; y++) {
         int32_t sy = with_shadow ? shadow_1d(y, COVER_Y + SHADOW_Y) : 0;
-        for(int32_t x = 0; x < BD_W; x++) {
-            int32_t g = glow[y * BD_W + x];
+        for(int32_t x = 0; x < UI_W; x++) {
+            int32_t g = glow[y * UI_W + x];
             int32_t keep = 512 - (sy ? sy * shadow_1d(x, COVER_X) / 256 : 0);   /* senka do 50% */
-            int32_t d = bayer[y & 3][x & 3];
             int32_t c[3];
             for(int i = 0; i < 3; i++) c[i] = (bg[i] * 255 + (ac[i] - bg[i]) * g) / 255 * keep / 512;
-            int32_t r5 = LV_MIN(c[0] + d / 2, 255) >> 3;
-            int32_t g6 = LV_MIN(c[1] + d / 4, 255) >> 2;
-            int32_t b5 = LV_MIN(c[2] + d / 2, 255) >> 3;
-            px[y * BD_W + x] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
+            px[y * UI_W + x] = ui_px(x, y, c[0], c[1], c[2]);
         }
     }
-    last_accent = accent;
-    last_shadow = with_shadow;
-    lv_image_cache_drop(&dsc);
-    lv_image_set_src(m.backdrop, &dsc);
-    lv_obj_invalidate(m.backdrop);
+    s_drawn_accent = accent;
+    s_drawn_shadow = with_shadow;
+    ui_backdrop_commit(m.backdrop);
 }
 
 /* ================================================================ izrada */
@@ -222,40 +194,19 @@ static void backdrop_render(uint32_t accent, bool with_shadow)
 static void create_hero(lv_obj_t * scr)
 {
     /* pozadina sa sjajem u boji ploce i senkom omota, unapred izracunata */
-    m.backdrop = lv_image_create(scr);
-    lv_obj_remove_flag(m.backdrop, LV_OBJ_FLAG_CLICKABLE);
+    m.backdrop = ui_backdrop_create(scr);
+    s_drawn_shadow = -1;
 
-    /* vinil */
-    m.vinyl = lv_image_create(scr);
+    /* vinil: crta se samo deo koji viri iz omota (roditelj isece ostatak),
+     * pa animacija osvezava cetvrtinu povrsine */
+    lv_obj_t * slot = lv_obj_create(scr);
+    ui_obj_reset(slot);
+    lv_obj_remove_flag(slot, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(slot, COVER_X + COVER_SIZE, COVER_Y);
+    lv_obj_set_size(slot, VINYL_OUT, COVER_SIZE);
+    m.vinyl = lv_image_create(slot);
     lv_image_set_src(m.vinyl, &img_vinyl);
-    lv_obj_set_pos(m.vinyl, COVER_X + VINYL_OUT, COVER_Y);
-
-    m.vinyl_label = lv_obj_create(m.vinyl);
-    ui_obj_reset(m.vinyl_label);
-    lv_obj_set_size(m.vinyl_label, 130, 130);
-    lv_obj_center(m.vinyl_label);
-    lv_obj_set_style_radius(m.vinyl_label, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(m.vinyl_label, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(m.vinyl_label, 2, 0);
-    lv_obj_set_style_border_color(m.vinyl_label, lv_color_black(), 0);
-    lv_obj_set_style_border_opa(m.vinyl_label, LV_OPA_30, 0);
-
-    lv_obj_t * ring = lv_obj_create(m.vinyl_label);
-    ui_obj_reset(ring);
-    lv_obj_set_size(ring, 88, 88);
-    lv_obj_center(ring);
-    lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_border_width(ring, 1, 0);
-    lv_obj_set_style_border_color(ring, lv_color_black(), 0);
-    lv_obj_set_style_border_opa(ring, LV_OPA_20, 0);
-
-    lv_obj_t * hole = lv_obj_create(m.vinyl_label);
-    ui_obj_reset(hole);
-    lv_obj_set_size(hole, 13, 13);
-    lv_obj_center(hole);
-    lv_obj_set_style_radius(hole, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(hole, UI_COL(0x0A0807), 0);
-    lv_obj_set_style_bg_opa(hole, LV_OPA_COVER, 0);
+    lv_obj_set_pos(m.vinyl, VINYL_OUT - COVER_SIZE, 0);
 
     /* omot */
     m.cover = lv_image_create(scr);
@@ -457,7 +408,7 @@ static void create_volume(lv_obj_t * scr)
     lv_obj_add_event_cb(m.btn_mute, mute_cb, LV_EVENT_CLICKED, NULL);
 }
 
-lv_obj_t * ui_main_create(void)
+static lv_obj_t * create(void)
 {
     m.scr = lv_obj_create(NULL);
     ui_style_screen(m.scr);
@@ -490,7 +441,6 @@ static void refresh_source_and_record(bool animate)
     if(phono) {
         const record_t * r = records_selected();
         lv_image_set_src(m.cover, r->cover);
-        lv_obj_set_style_bg_color(m.vinyl_label, UI_COL(r->label), 0);
         backdrop_render(r->accent, true);
         lv_obj_set_style_text_color(m.overline, UI_COL(UI_C_ACCENT), 0);
         lv_label_set_text(m.overline, "NA GRAMOFONU");
@@ -544,10 +494,12 @@ static void refresh_tone(void)
     lv_obj_set_style_text_color(m.tone_summary, UI_COL(flat ? UI_C_TEXT_3 : UI_C_TEXT_2), 0);
 }
 
-void ui_main_refresh(uint32_t what, bool animate)
+static void refresh(uint32_t what, bool animate)
 {
     if(what & (UI_REFRESH_SOURCE | UI_REFRESH_RECORD)) refresh_source_and_record(animate);
     if(what & UI_REFRESH_VOLUME) refresh_volume();
     if(what & UI_REFRESH_MUTE) refresh_mute();
     if(what & UI_REFRESH_TONE) refresh_tone();
 }
+
+const ui_face_t ui_face_vinyl = { "Vinyl", 0x2A1610, UI_C_TEXT, UI_C_ACCENT, create, refresh };

@@ -64,6 +64,9 @@ Svaka promena ispisuje u terminalu šta bi išlo ka elektronici, npr. `[HAL-SIM]
 - **Izbor ploče:** 4 demo ploče. To je simulacija budućeg ručnog izbora, jer gramofon ne šalje podatke.
 - **Izvor:** „Phono · Gramofon” je stvarni ulaz. „Bluetooth” je odvojen pod
   „SAMO ZA DEMONSTRACIJU” i svuda nosi oznaku DEMO.
+- **Teme** (zupčanik → „Tema"): Vinyl, Retro radio, VU metri, Lampaš, Hi-fi 80-ih i Minimal.
+  Na ploči se izbor pamti. Kazaljke i stubići pokazuju **podešenu jačinu**, ne muziku.
+  Nova tema je jedan `src/ui/ui_face_*.c` i red u tabeli u `ui.c`.
 - **Podešavanje tona:** bas, visoki tonovi (±10 dB) i balans (L 10 … D 10), dugme „Ravno”
   i kriva frekvencijskog odziva koja se menja dok pomeraš klizač.
 
@@ -80,6 +83,8 @@ pio run                                  # build
 pio run -t upload --upload-port COM9     # upis na ploču (menja postojeći program)
 pio device monitor                       # ispis
 ```
+
+Preko serijskog porta može i bez dodira: `0`-`5` bira temu, `b` meri brzinu crtanja.
 
 Obična verzija 5 (800×480) nije podržana, samo **5B** (1024×600).
 

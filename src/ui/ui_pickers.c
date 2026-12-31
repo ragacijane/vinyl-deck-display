@@ -2,7 +2,7 @@
  * ui_pickers.c - modalni prozori: izbor ploce (simulacija rucnog izbora)
  * i izbor izvora (Phono = stvarni ulaz, Bluetooth = samo demonstracija)
  */
-#include "ui_internal.h"
+#include "ui_face.h"
 
 #define OVERLAY_TAG  ((void *)0x0FE1)   /* prepoznavanje overlay objekata */
 
@@ -212,4 +212,51 @@ void ui_source_picker_open(lv_obj_t * scr)
     lv_obj_set_style_pad_top(s2, 13, 0);
     source_row(p, AMP_SOURCE_BLUETOOTH_DEMO, "Bluetooth",
                "Simulacija promene izvora, nije u hardveru");
+}
+
+/* ================================================================ izbor teme */
+
+static void theme_click_cb(lv_event_t * e)
+{
+    uint32_t idx = (uint32_t)(intptr_t)lv_event_get_user_data(e);
+    lv_obj_t * card = lv_event_get_current_target(e);
+    overlay_close(lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(card))));
+    ui_theme_set(idx);
+    ui_show_main();
+}
+
+void ui_theme_picker_open(lv_obj_t * scr)
+{
+    lv_obj_t * ov;
+    lv_obj_t * p = overlay_create(scr, 860, &ov);
+    ui_label(p, &ui_font_playfair_32, UI_C_TEXT, "Izaberi temu");
+
+    lv_obj_t * grid = lv_obj_create(p);
+    ui_obj_reset(grid);
+    lv_obj_set_size(grid, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(grid, 16, 0);
+    lv_obj_set_style_pad_column(grid, 16, 0);
+    lv_obj_set_style_pad_top(grid, 8, 0);
+
+    for(uint32_t i = 0; i < ui_face_count(); i++) {
+        const ui_face_t * f = ui_face_get(i);
+        bool sel = i == ui_theme_current();
+        lv_obj_t * c = lv_button_create(grid);
+        lv_obj_remove_style_all(c);
+        lv_obj_set_size(c, 255, 160);
+        lv_obj_set_style_radius(c, 14, 0);
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(c, UI_COL(f->bg), 0);
+        lv_obj_set_style_border_width(c, sel ? 4 : 1, 0);
+        lv_obj_set_style_border_color(c, UI_COL(sel ? UI_C_ACCENT : UI_C_LINE), 0);
+        lv_obj_add_event_cb(c, theme_click_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_t * num = ui_label(c, &ui_font_inter_40_light, f->fg, "32");
+        lv_obj_align(num, LV_ALIGN_TOP_LEFT, 20, 18);
+        lv_obj_t * line = ui_plain_rect(c, 20, 82, 215, 5, f->fg);
+        lv_obj_set_style_bg_opa(line, LV_OPA_30, 0);
+        ui_plain_rect(c, 20, 82, 69, 5, f->accent);
+        lv_obj_t * n = ui_label(c, &ui_font_inter_22_med, f->fg, f->name);
+        lv_obj_align(n, LV_ALIGN_BOTTOM_LEFT, 20, -20);
+    }
 }

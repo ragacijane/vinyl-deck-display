@@ -22,3 +22,4 @@ gen ui_font_inter_80_light Inter-Light.ttf      80 "0x20,0x30-0x39,0x2D,0x2B,0x2
 gen ui_font_playfair_32    Playfair-Regular.ttf 32 "$TXT"
 gen ui_font_playfair_50    Playfair-Medium.ttf  50 "$TXT"
 gen ui_font_playfair_it_28 Playfair-Italic.ttf  28 "$TXT"
+gen ui_font_inter_300_xlight Inter-ExtraLight.ttf 300 "0x30-0x39"

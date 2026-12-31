@@ -84,7 +84,7 @@ static void slider_cb(lv_event_t * e)
 static void back_cb(lv_event_t * e)
 {
     LV_UNUSED(e);
-    ui_show_main(true);
+    ui_show_main();
 }
 
 static void flat_cb(lv_event_t * e)
@@ -94,6 +94,12 @@ static void flat_cb(lv_event_t * e)
     amp_hal_set_treble(0);
     amp_hal_set_balance(0);
     ui_notify(UI_REFRESH_TONE, false);
+}
+
+static void theme_cb(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    ui_theme_picker_open(s.scr);
 }
 
 /* ================================================================ izrada */
@@ -226,11 +232,15 @@ lv_obj_t * ui_settings_create(void)
     lv_obj_add_event_cb(back, back_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t * title = ui_label(s.scr, &ui_font_playfair_32, UI_C_TEXT, "Podešavanje tona");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 35);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, -50, 35);
 
     lv_obj_t * flat = ui_pill_button(s.scr, LV_SYMBOL_REFRESH, "Ravno");
     lv_obj_align(flat, LV_ALIGN_TOP_RIGHT, -CARD_X, 28);
     lv_obj_add_event_cb(flat, flat_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t * theme = ui_pill_button(s.scr, LV_SYMBOL_IMAGE, "Tema");
+    lv_obj_align_to(theme, flat, LV_ALIGN_OUT_LEFT_MID, -16, 0);
+    lv_obj_add_event_cb(theme, theme_cb, LV_EVENT_CLICKED, NULL);
 
     create_curve_card(s.scr);
 
